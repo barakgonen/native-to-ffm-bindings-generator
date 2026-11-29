@@ -8,4 +8,4 @@ CppToC: 7 headers bridged to Java, 0 more converted to C (used by them), 0 inclu
   bridged   pricing/pricing.hpp        -> PricingApi: 1 struct, 1 function (1 with C++ linkage)
   bridged   units.hpp                  -> Units: 2 constant/macros
   excluded  device_registry_impl.hpp
-  safe wrapper: 5 functions, 6 layout probes, includes [device_registry.hpp, inventory.hpp, pricing/pricing.hpp, analytics.hpp]; 0 with C linkage also declared in the C views (10 file(s) changed)
+  safe wrapper: 5 functions, 6 layout probes, includes [device_registry.hpp, inventory.hpp, pricing/pricing.hpp, analytics.hpp]; 0 with C linkage also declared in the C views (11 file(s) changed)

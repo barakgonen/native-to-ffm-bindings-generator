@@ -1,0 +1,9 @@
+Header size=5 align=1 tag=0 length=1
+Trailer size=5 align=1 tag=0 crc=1
+Marker size=9 align=1 tag=0 at=1
+Block size=16 align=16 values=0
+Slot size=8 align=8 id=0
+Cell size=8 align=8 id=0
+Sample size=16 align=8 channel=0 value=8
+Packed1 size=7 align=1 a=0 b=1 c=3
+Frame size=48 align=16 header=0 block=16 trailer=32

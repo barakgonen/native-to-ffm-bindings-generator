@@ -13,6 +13,7 @@
 #include "pricing/pricing.hpp"
 #include "analytics.hpp"
 
+#include <cerrno>
 #include <cstddef>
 #include <cstdio>
 #include <exception>
@@ -39,6 +40,10 @@
 namespace safe_detail {
 
 thread_local std::string error_function, error_type, error_message;
+
+// errno as the last provider function called on this thread left it: each wrapper sets errno to 0 before the call
+// and keeps it right after, before anything else (the JVM, too) can change it. 0 when the call did not set it.
+thread_local int last_errno = 0;
 
 int fail(int code, const char* function, const char* type, const char* message) noexcept {
     try {
@@ -141,50 +146,70 @@ SAFE_API const char* safe_last_error_message(void) noexcept {
     return safe_detail::error_message.c_str();
 }
 
+SAFE_API int safe_last_errno(void) noexcept {
+    return safe_detail::last_errno;
+}
+
 // int countHealthy(const Radar* radars, int count, Health health)
 SAFE_API int safe_countHealthy(const Radar *radars, int count, Health health, int *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::countHealthy(radars, count, health);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("countHealthy");
     }
 }
 
 // void updateRegistry(int reqType, Camera& camera, Lidar& lidar, Radar& radar, double timeTag, double pendingEvents, void* ptr, void** outPtr, Camera* cameras, Lidar* lidars, Radar* radars, int* sizeOfInternalBuffer, double* cameraCount, double* lidarsCount)
 SAFE_API int safe_updateRegistry(int reqType, Camera *camera, Lidar *lidar, Radar *radar, double timeTag, double pendingEvents, void *ptr, void **outPtr, Camera *cameras, Lidar *lidars, Radar *radars, int *sizeOfInternalBuffer, double *cameraCount, double *lidarsCount) noexcept {
+    safe_detail::last_errno = 0;
     if (camera == nullptr) return safe_detail::null_argument("updateRegistry", "camera", "a C++ reference");
     if (lidar == nullptr) return safe_detail::null_argument("updateRegistry", "lidar", "a C++ reference");
     if (radar == nullptr) return safe_detail::null_argument("updateRegistry", "radar", "a C++ reference");
     try {
+        errno = 0;
         ::updateRegistry(reqType, *camera, *lidar, *radar, timeTag, pendingEvents, ptr, outPtr, cameras, lidars, radars, sizeOfInternalBuffer, cameraCount, lidarsCount);
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("updateRegistry");
     }
 }
 
 // int packCrate(Crate& crate, const Camera* cameras, int count)
 SAFE_API int safe_packCrate(Crate *crate, const Camera *cameras, int count, int *result) noexcept {
+    safe_detail::last_errno = 0;
     if (crate == nullptr) return safe_detail::null_argument("packCrate", "crate", "a C++ reference");
     try {
+        errno = 0;
         auto&& r$ = ::packCrate(*crate, cameras, count);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("packCrate");
     }
 }
 
 // CrateState crateState(const Crate& crate)
 SAFE_API int safe_crateState(const Crate *crate, CrateState *result) noexcept {
+    safe_detail::last_errno = 0;
     if (crate == nullptr) return safe_detail::null_argument("crateState", "crate", "a C++ reference");
     try {
+        errno = 0;
         auto&& r$ = ::crateState(*crate);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("crateState");
     }
 }
@@ -193,13 +218,17 @@ namespace pricing {
 
 // double pricing::priceOf(const Lidar& lidar, Price price)
 SAFE_API int safe_priceOf(const Lidar *lidar, const Price *price, double *result) noexcept {
+    safe_detail::last_errno = 0;
     if (lidar == nullptr) return safe_detail::null_argument("pricing::priceOf", "lidar", "a C++ reference");
     if (price == nullptr) return safe_detail::null_argument("pricing::priceOf", "price", "passed by value");
     try {
+        errno = 0;
         auto&& r$ = ::pricing::priceOf(*lidar, *price);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("pricing::priceOf");
     }
 }

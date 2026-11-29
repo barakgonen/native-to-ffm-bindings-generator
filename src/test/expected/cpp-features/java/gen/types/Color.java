@@ -31,7 +31,8 @@ public enum Color implements NativeEnum {
             case 0 -> Red;
             case 5 -> Green;
             case 6 -> Blue;
-            default -> throw new IllegalArgumentException("no Color constant has the value " + value);
+            default -> throw new IllegalArgumentException("no Color constant has the value " + value
+                    + " (a provider newer than these bindings? regenerate them from its headers)");
         };
     }
 

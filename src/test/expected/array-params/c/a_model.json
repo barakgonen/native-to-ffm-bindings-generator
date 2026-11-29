@@ -18,6 +18,7 @@
       ]
     }
   ],
+  "opaques": [],
   "enums": [],
   "probes": ["Camera"],
   "functions": [

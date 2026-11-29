@@ -29,7 +29,8 @@ public enum Status implements NativeEnum {
         return switch (value) {
             case 0 -> OK;
             case 1 -> FAILED;
-            default -> throw new IllegalArgumentException("no Status constant has the value " + value);
+            default -> throw new IllegalArgumentException("no Status constant has the value " + value
+                    + " (a provider newer than these bindings? regenerate them from its headers)");
         };
     }
 

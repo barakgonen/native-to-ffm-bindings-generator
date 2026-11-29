@@ -10,6 +10,7 @@
 
 #include "e.h"
 
+#include <cerrno>
 #include <cstddef>
 #include <cstdio>
 #include <exception>
@@ -36,6 +37,10 @@
 namespace safe_detail {
 
 thread_local std::string error_function, error_type, error_message;
+
+// errno as the last provider function called on this thread left it: each wrapper sets errno to 0 before the call
+// and keeps it right after, before anything else (the JVM, too) can change it. 0 when the call did not set it.
+thread_local int last_errno = 0;
 
 int fail(int code, const char* function, const char* type, const char* message) noexcept {
     try {
@@ -138,13 +143,21 @@ SAFE_API const char* safe_last_error_message(void) noexcept {
     return safe_detail::error_message.c_str();
 }
 
+SAFE_API int safe_last_errno(void) noexcept {
+    return safe_detail::last_errno;
+}
+
 // Shade get_shade(enum color_e c, Toggle t)
 SAFE_API int safe_get_shade(enum color_e c, Toggle t, Shade *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::get_shade(c, t);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("get_shade");
     }
 }

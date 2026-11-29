@@ -13,21 +13,17 @@ public interface NativeRecord {
     MemorySegment toNative(SegmentAllocator allocator);
 
     /**
-     * Writes this value into the struct at {@code offset} in {@code segment}, allocating pointed-to structs
-     * with {@code allocator}.
+     * Writes this value into the struct at {@code offset} in {@code segment}. Pointer fields are written as the
+     * addresses they hold ({@link Pointer}), so nothing is allocated: {@code allocator} is not used.
      */
     void writeTo(MemorySegment segment, long offset, SegmentAllocator allocator);
 
-    /** Writes this value into existing struct memory, allocating pointed-to structs with {@code allocator}. */
+    /** Writes this value into existing struct memory ({@code allocator} is not used). */
     default void writeTo(MemorySegment struct, SegmentAllocator allocator) {
         writeTo(struct, 0, allocator);
     }
 
-    /**
-     * Writes this value into existing struct memory.
-     *
-     * @throws IllegalStateException if a pointer field is set (use {@link #writeTo(MemorySegment, SegmentAllocator)})
-     */
+    /** Writes this value into existing struct memory. */
     default void writeTo(MemorySegment struct) {
         writeTo(struct, 0, RecordSupport.NO_ALLOCATOR);
     }

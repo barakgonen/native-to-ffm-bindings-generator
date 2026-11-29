@@ -3,6 +3,7 @@
 // SafeWrapper.java copies everything below the marker line into the generated file, after the provider's
 // headers and SAFE_CATCH_MAPPED_EXCEPTIONS (the catch clauses for the types in --exceptions, if any).
 // ---- copied from here ----
+#include <cerrno>
 #include <cstddef>
 #include <cstdio>
 #include <exception>
@@ -29,6 +30,10 @@
 namespace safe_detail {
 
 thread_local std::string error_function, error_type, error_message;
+
+// errno as the last provider function called on this thread left it: each wrapper sets errno to 0 before the call
+// and keeps it right after, before anything else (the JVM, too) can change it. 0 when the call did not set it.
+thread_local int last_errno = 0;
 
 int fail(int code, const char* function, const char* type, const char* message) noexcept {
     try {

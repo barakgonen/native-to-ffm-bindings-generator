@@ -10,6 +10,7 @@
 
 #include "device_registry.hpp"
 
+#include <cerrno>
 #include <cstddef>
 #include <cstdio>
 #include <exception>
@@ -36,6 +37,10 @@
 namespace safe_detail {
 
 thread_local std::string error_function, error_type, error_message;
+
+// errno as the last provider function called on this thread left it: each wrapper sets errno to 0 before the call
+// and keeps it right after, before anything else (the JVM, too) can change it. 0 when the call did not set it.
+thread_local int last_errno = 0;
 
 int fail(int code, const char* function, const char* type, const char* message) noexcept {
     try {
@@ -138,8 +143,13 @@ SAFE_API const char* safe_last_error_message(void) noexcept {
     return safe_detail::error_message.c_str();
 }
 
+SAFE_API int safe_last_errno(void) noexcept {
+    return safe_detail::last_errno;
+}
+
 // void updateRegistry(int reqType, Camera& camera, Lidar& lidar, Radar& radar, double timeTag, double pendingEvents, void* ptr, void** outPtr, Camera* cameras, Lidar* lidars, Radar* radars, int* sizeOfInternalBuffer, double* cameraCount, double* lidarsCount)
 SAFE_API int safe_updateRegistry(int reqType, Camera *camera, Lidar *lidar, Radar *radar, double timeTag, double pendingEvents, void *ptr, void **outPtr, Camera *cameras, Lidar *lidars, Radar *radars, int *sizeOfInternalBuffer, double *cameraCount, double *lidarsCount) noexcept {
+    safe_detail::last_errno = 0;
     if (camera == nullptr) return safe_detail::null_argument("updateRegistry", "camera", "a C++ reference");
     if (lidar == nullptr) return safe_detail::null_argument("updateRegistry", "lidar", "a C++ reference");
     if (radar == nullptr) return safe_detail::null_argument("updateRegistry", "radar", "a C++ reference");
@@ -147,9 +157,12 @@ SAFE_API int safe_updateRegistry(int reqType, Camera *camera, Lidar *lidar, Rada
     if (lidars == nullptr) return safe_detail::null_argument("updateRegistry", "lidars", "an array");
     if (radars == nullptr) return safe_detail::null_argument("updateRegistry", "radars", "an array");
     try {
+        errno = 0;
         ::updateRegistry(reqType, *camera, *lidar, *radar, timeTag, pendingEvents, ptr, outPtr, cameras, lidars, radars, sizeOfInternalBuffer, cameraCount, lidarsCount);
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("updateRegistry");
     }
 }

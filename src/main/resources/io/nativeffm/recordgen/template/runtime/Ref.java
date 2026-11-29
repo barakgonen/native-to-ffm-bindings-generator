@@ -5,14 +5,20 @@ package io.nativeffm.recordgen.template.runtime;
 import java.util.Objects;
 
 /**
- * Holder for a struct passed through a non-const pointer: the API methods write its value to native
- * memory before the call and replace it with the struct's contents after the call.
+ * Holder for a value passed through a non-const pointer (a struct, a number, a pointer, a handle): the API methods
+ * write its value to native memory before the call and replace it with what the function wrote after the call.
+ * <p>
+ * {@link #none()} passes {@code NULL} instead, for an output the function documents as optional (it skips it).
+ * A {@code null} Ref is a mistake, not a request for {@code NULL}: the API methods throw
+ * {@code NullPointerException} for it, before the call.
  */
 public final class Ref<T> {
 
+    private static final Ref<?> NONE = new Ref<>();
+
     private T value;
 
-    /** An empty holder: the function gets a zeroed struct (use for output parameters). */
+    /** An empty holder: the function gets a zeroed value (use for output parameters). */
     public Ref() {
     }
 
@@ -20,26 +26,44 @@ public final class Ref<T> {
         this.value = value;
     }
 
+    /**
+     * The Ref that passes {@code NULL}: for an optional output, which the function then skips. Only where the
+     * provider documents the pointer as optional: a function that writes through it without checking would
+     * crash. A C++ reference ({@code int&}) cannot be NULL: the API methods reject {@code none()} there.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> Ref<T> none() {
+        return (Ref<T>) NONE;
+    }
+
+    /** Whether this is {@link #none()}. */
+    public boolean isNone() {
+        return this == NONE;
+    }
+
+    /** The value; always {@code null} for {@link #none()}. */
     public T get() {
         return value;
     }
 
+    /** @throws UnsupportedOperationException for {@link #none()}, which holds nothing */
     public void set(T value) {
+        if (this == NONE) throw new UnsupportedOperationException("Ref.none() holds nothing: it passes NULL");
         this.value = value;
     }
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof Ref<?> r && Objects.equals(value, r.value);
+        return o instanceof Ref<?> r && (this == NONE || r == NONE ? this == r : Objects.equals(value, r.value));
     }
 
     @Override
     public int hashCode() {
-        return Objects.hashCode(value);
+        return this == NONE ? -1 : Objects.hashCode(value);
     }
 
     @Override
     public String toString() {
-        return "Ref[" + value + "]";
+        return this == NONE ? "Ref.none()" : "Ref[" + value + "]";
     }
 }

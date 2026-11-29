@@ -1,0 +1,6 @@
+Price size=16 align=8 perKg=0 currency=8
+Crate size=72 align=8 id=0 sample=8 count=48 totalWeight=56 state=64
+Point size=16 align=8 x=0 y=8
+Camera size=40 align=8 id=0 weight=8 lenses=16 model=20
+Lidar size=88 align=8 id=0 weight=8 health=16 position=24 origin=40 beams=48 name=68
+Radar size=40 align=8 id=0 weight=8 health=16 site=20

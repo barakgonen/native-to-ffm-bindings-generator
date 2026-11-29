@@ -24,9 +24,12 @@ project builds carries the native libraries too: the application needs it and no
 * [What Java gets](#what-java-gets)
 * [What the safe wrapper does](#what-the-safe-wrapper-does)
 * [Handling C++ exceptions](#handling-c-exceptions)
-* [Native libraries in the jar](#native-libraries-in-the-jar)
+* [Native libraries: found, bundled and loaded by themselves](#native-libraries-found-bundled-and-loaded-by-themselves)
+* [Additional files](#additional-files)
 * [Hiding the jextract bindings](#hiding-the-jextract-bindings)
 * [Layout check](#layout-check)
+* [Deploying](#deploying)
+* [Troubleshooting](#troubleshooting)
 * [Performance](#performance)
 * [Compiler](#compiler)
 * [Air-gapped environments](#air-gapped-environments)
@@ -63,7 +66,8 @@ provider's folder, as the provider ships it:
 ```
 sdk/
 ├── include/                       the provider's headers (subfolders too)
-└── lib/libdevreg.so               its library (or lib/linux-x86_64/libdevreg.so)
+└── lib/libdevreg.so               its library (or in lib/linux-x86_64/), with the libraries it needs
+    lib/libdevcore.so.1            (found by themselves: nothing to list)
 ```
 
 ```xml
@@ -91,20 +95,25 @@ sdk/
 ```
 
 That is all a project has to set. Everything else has a default: every header in `include/` is bridged, the
-library is the one `lib*.so` in `lib/`, the package is the project's groupId plus the library's name
+library is the `lib*.so` in `lib/` that the others there do not need (and those it needs are bundled with it), the package is the project's groupId plus the library's name
 (`com.example.devreg`), and so on: [Parameters](#parameters) lists them all. The build log starts with what the
 defaults became:
 
 ```
 [INFO] provider headers: [/work/devices/sdk/include], every header
-[INFO] provider library: /work/devices/sdk/lib/libdevreg.so (the lib*.so in lib/)
-[INFO] Java API: com.example.devreg.api, .types, .runtime (basePackage default), module com.example.devreg; the libraries in the jar, DEVREG_LIBRARY_DIR to load them from another folder
+[INFO] provider library: /work/devices/sdk/lib/libdevreg.so (the lib*.so in lib/ that no other library there needs)
+[INFO] native libraries, in load order: libdevcore.so.1, libdevreg.so, libdevreg_safe.so; from the system: libstdc++.so.6, libm.so.6, libgcc_s.so.1, libc.so.6
+[INFO] Java API: com.example.devreg.api, .types, .runtime (basePackage default), module com.example.devreg; the libraries in the jar, loaded on the first call, DEVREG_LIBRARY_DIR to load them from another folder
 [INFO] safe wrapper: /work/devices/target/safe-wrapper (devreg_safe.h, devreg_safe.cpp), /work/devices/target/safe-wrapper/lib/libdevreg_safe.so
+[INFO] runs where the system has at least: GLIBC_2.14, GLIBCXX_3.4.21, CXXABI_1.3.9, GCC_3.0 (libc.so.6 GLIBC_2.14; ...)
 ```
 
-`mvn package` then builds a jar that is all an application needs: the Java API and the two native libraries (the
-provider's and the safe wrapper's). The application depends on it like on any jar, and runs with native access
-enabled. No `java.library.path`:
+On the next build, if nothing changed: `[INFO] up to date: ...`, and nothing is generated again.
+
+`mvn package` then builds a jar that is all an application needs: the Java API and the native libraries (the
+provider's, the ones it needs, and the safe wrapper's), which the API loads by itself on its first call. The
+application depends on it like on any jar, and runs with native access enabled. No `java.library.path`, no
+`LD_LIBRARY_PATH`:
 
 ```sh
 java --enable-native-access=com.example.devreg -p app.jar:devices.jar -m app/app.Main
@@ -135,11 +144,12 @@ What the build writes, all under `target/`:
 |---|---|
 | `generated-sources/ffm-api/` | the Java API: `com.example.devices.api`, `.types`, `.runtime`, `.internal`, and `module-info.java` |
 | `generated-sources/jextract/` | jextract's bindings of the safe wrapper (`com.example.devices.ffi`) |
-| `generated-resources/native-to-ffm/` | `com/example/devices/native/linux-x86_64/`: `libdevreg.so`, `libdevreg_safe.so`, `libraries.txt`; `com/example/devices/native/files/registry.cfg` |
+| `generated-resources/native-to-ffm/` | `com/example/devices/native/linux-x86_64/`: `libdevcore.so.1` (a library `libdevreg.so` needs), `libdevreg.so`, `libdevreg_safe.so`, `libraries.txt`; `com/example/devices/native/files/registry.cfg` |
 | `safe-wrapper/` | the intermediate step, to read when investigating: C views of the headers (`include/`), the safe wrapper (`include/devreg_safe.h`, `src/devreg_safe.cpp`), its library (`lib/libdevreg_safe.so`), the model (`devreg_model.json`) |
 
-Two runnable examples, each a project of its own: `src/test/samples/matlab` (MATLAB Coder style code) and
-`src/test/samples/multi-header` (eight headers, every one bridged).
+Three runnable examples, each a project of its own: `src/test/samples/matlab` (MATLAB Coder style code),
+`src/test/samples/multi-header` (eight headers, every one bridged) and `src/test/samples/dependencies` (a provider
+library that needs two more of the provider's libraries, with an application of it).
 
 ## Parameters
 
@@ -163,10 +173,12 @@ descriptions, from the plugin itself: `mvn help:describe -Dplugin=io.nativeffm:n
 | `providerIncludeDirs` | `providerDir/include`, else `providerDir` | the include folders: the headers, and where the headers they include are looked up |
 | `providerHeaderExcludes` | none | with no `providerHeaders`: the headers to leave out, as globs (`internal/**`) |
 | `providerLibraryDir` | the first that exists: `providerDir/lib/linux-<arch>`, `providerDir/lib`, `providerDir` | the folder with the provider library |
-| `providerLibrary` | the one `lib*.so` in `providerLibraryDir` | its name, without `lib` and `.so`: `devreg` for `libdevreg.so`. With several libraries there, the build stops and names them |
-| `providerRuntimeLibraries` | none | other libraries of the provider that its library needs, in load order: bundled and loaded before it |
+| `providerLibrary` | the `lib*.so` in `providerLibraryDir` that no other library there needs | its name, without `lib` and `.so`: `devreg` for `libdevreg.so`. With several such libraries, the build stops and names them. The libraries it needs from that folder are found, bundled and loaded first by themselves; see [Native libraries](#native-libraries-found-bundled-and-loaded-by-themselves) |
+| `providerLibrarySearchDirs` | none | more folders where the libraries the provider library needs are, if the provider ships them elsewhere than next to it (`lib/thirdparty/`) |
+| `providerRuntimeLibraries` | none | only for libraries the provider library loads itself (`dlopen`), which no DT_NEEDED entry names: bundled, with what they need, and loaded before it |
 | `providerExceptions` | none | the provider's own exception types, `Type[=member]`; see [Handling C++ exceptions](#4-map-the-providers-own-exception-types) |
 | `providerExceptionHeaders` | none | headers that declare them, if the bridged headers do not include them |
+| `providerDefines` | none | macros the provider's headers are read with, `NAME` or `NAME=value` (`<providerDefine>SDK_V2</providerDefine>`): given to jextract and to the C++ compiler alike, so the C views and the safe wrapper see the same structs |
 
 **Optional: the Java API and the jar**
 
@@ -176,7 +188,8 @@ descriptions, from the plugin itself: `mvn help:describe -Dplugin=io.nativeffm:n
 | `moduleName` | `basePackage` | the module in the generated `module-info.java`, which exports `.api`, `.types` and `.runtime`; see [Hiding the jextract bindings](#hiding-the-jextract-bindings) |
 | `generateModuleInfo` | `true` | `false`: no `module-info.java` (to write your own, or to have none) |
 | `additionalFiles` | none | files or folders to put into the jar with the libraries (configuration files, licences, data); an entry may be a comma-separated list; see [Additional files](#additional-files) |
-| `bundleNativeLibraries` | `true` | puts the libraries into the jar; `false`: the API loads them from the folders they are in now. See [Native libraries in the jar](#native-libraries-in-the-jar) |
+| `autoLoadNativeLibraries` | `true` | the API loads the libraries by itself, on its first call; `false`: the application calls `NativeLibraries.load()` first. An application can override it with `-D<basePackage>.autoLoadNativeLibraries=true\|false`. See [Native libraries](#native-libraries-found-bundled-and-loaded-by-themselves). `-Dnative-to-ffm.autoLoadNativeLibraries` |
+| `bundleNativeLibraries` | `true` | puts the libraries into the jar (the provider library, the ones it needs, the safe wrapper's); `false`: the API loads them from where they are now. See [Native libraries](#native-libraries-found-bundled-and-loaded-by-themselves) |
 | `libraryDirVariable` | `<PROVIDERLIBRARY>_LIBRARY_DIR`: `DEVREG_LIBRARY_DIR` | the environment variable (or system property) that names another folder to load the libraries from, at run time |
 | `apiOutputDirectory` | `target/generated-sources/ffm-api` | the Java API: a source folder of the project |
 | `jextractOutputDirectory` | `target/generated-sources/jextract` | jextract's output: a source folder of the project |
@@ -191,16 +204,24 @@ descriptions, from the plugin itself: `mvn help:describe -Dplugin=io.nativeffm:n
 | `safeWrapperDirectory` | `target/safe-wrapper` | its header, source and model, and the C views. Set it to a folder of the project to keep them in version control: a change in the provider's headers then shows up as a diff |
 | `safeWrapperLibraryDir` | `<safeWrapperDirectory>/lib` | the safe wrapper library |
 | `safeWrapperCompiler` | `$CXX`, else `c++` | the C++ compiler; `-Dnative-to-ffm.compiler=clang++` |
+| `safeWrapperCompilerOptions` | none | more options for the C++ compiler, after the defaults (`-std=c++20` wins over the default `-std=c++17`). Only the compiler gets them: a define that changes the headers' structs belongs in `providerDefines`, and the [layout check](#layout-check) stops the build if it is here |
 
 **Optional: tools**
 
 | parameter | default | |
 |---|---|---|
 | `jextractExecutable` | `jextract` (on the PATH) | `-Djextract.executable=/opt/jextract-25/bin/jextract` |
+| `force` | `false` | regenerate even when nothing changed. `-Dnative-to-ffm.force=true` |
 | `skip` | `false` | `-Dnative-to-ffm.skip` |
 
-The Java packages are deleted and rewritten on every build. The safe wrapper library is rebuilt only when its
-source is newer, or its compile command changed.
+**Up to date, nothing generated.** The goal fingerprints what the output depends on: the headers' and libraries'
+contents, the additional files, the configuration, the plugin, the JDK, jextract and the C++ compiler (the one
+`c++` really runs). It also fingerprints its
+output folders, as it left them. When none of this changed since the last generation, it skips the generation, logs
+`up to date: ...`, and leaves the generated files untouched (no recompilation, no IDE reindexing). An unchanged
+build then costs what Maven itself costs. A changed header, a new provider library, a deleted or edited generated
+file, `mvn clean` or `-Dnative-to-ffm.force=true` regenerates. Then the Java packages are deleted and rewritten,
+and the safe wrapper library is rebuilt only when its source or its compile command changed.
 
 ## Why a safe wrapper
 
@@ -311,8 +332,8 @@ The generated classes go into five packages under `basePackage`, one per role:
 |---|---|---|
 | `com.example.devices.api` | a class per bridged header, with its functions and constants: `RegistryApi`, `DeviceRegistryTypes` (constants only) | the application |
 | `com.example.devices.types` | a value class per struct, an enum per enum: `Camera`, `Lidar`, `Radar`, `Point`, `Health` | the application |
-| `com.example.devices.runtime` | what the API is used with: `NativeArray`, `Ref`, `NativeRecord`, `NativeEnum`; error handling: `SafeWrapper`, `SafeError`, `SafeException`, `SafeErrorHandler`; `AdditionalFiles` | the application |
-| `com.example.devices.internal` | what the generated classes share: `RecordSupport`, `SafeCalls`, `NativeLibraries` | the generated code only |
+| `com.example.devices.runtime` | what the API is used with: `NativeArray`, `Ref`, `NativeRecord`, `NativeEnum`; error handling: `SafeWrapper`, `SafeError`, `SafeException`, `SafeErrorHandler`; `AdditionalFiles`; `NativeLibraries` (loading, if the application takes it over) | the application |
+| `com.example.devices.internal` | what the generated classes share: `RecordSupport`, `SafeCalls`, `NativeLibraryLoader` | the generated code only |
 | `com.example.devices.ffi` | jextract's bindings of the safe wrapper | the generated code only |
 
 ```java
@@ -340,8 +361,12 @@ A struct or enum named like a class of `runtime` or `internal`, or like a JDK cl
 | `Point point` (by value) | `const Point *point` (not NULL) | `Point point` (not null) |
 | `Camera* cameras` (in `providerArrayParameters`) | `Camera *cameras` (not NULL) | `NativeArray<Camera>`: passed as is, not copied; size checked |
 | `Camera* camera` (not configured) | `Camera *camera` | `Camera` / `Ref<Camera>`, `null` passes NULL |
-| `int*`, `double*`, ... | the same | `Ref<Integer>`, `Ref<Double>`, ...: in/out |
+| `int*`, `double*`, ... | the same | `Ref<Integer>`, `Ref<Double>`, ...: in/out; `Ref.none()` passes NULL (an optional output) |
+| `int& count` | `int *count` (not NULL) | `Ref<Integer>` (not null) |
 | `void** outPtr` / `void* ptr` | the same | `Ref<MemorySegment>` / `MemorySegment` |
+| `Point* origin` (a struct field) | the same | `Pointer<Point>`: the address, read when asked; see [Value classes](#value-classes) |
+| `void (*cb)(int)`, `Callback cb` (a function pointer) | the same | a Java interface (a lambda), or `NativeCallback<...>`: see [Callbacks](#callbacks) |
+| `Engine* e` / `Engine& e` / `Engine** out` (an opaque type) | `Engine *e` / `Engine *e` (not NULL) / `Engine **out` | `Engine e` (a [handle](#handles); `null` passes NULL) / `Engine e` (not null) / `Ref<Engine>` |
 | `R f(...)` (returns a value) | `int safe_f(..., R *result)` | `R f(...)` |
 | `enum Health { GREEN, ... }` / `enum class E { ... }` | `typedef enum Health { GREEN, ... } Health;` | `enum Health` |
 | `enum class Small : uint8_t` | `typedef uint8_t Small;` + constants | `byte` |
@@ -349,7 +374,9 @@ A struct or enum named like a class of `runtime` or `internal`, or like a JDK cl
 | `extern "C"` functions | declared in the C view too | the same as C++ ones (through the safe wrapper) |
 | functions in a `namespace` | `safe_<name>` | `<name>(...)` |
 | struct with methods, constructors, defaults | the data members | the value class (fields start at zero) |
-| class with virtual functions, private data or a base class | opaque: `typedef struct X X;` | `MemorySegment` (pointers only) |
+| class with virtual functions, private data or a base class | opaque: `typedef struct X X;` | a handle class `X` (pointers only) |
+| struct with bit-fields (`unsigned ready : 1;`) | opaque: Java could not read or write them | a handle class (pointers only) |
+| `struct __attribute__((packed))`, `alignas(16)`, `[[gnu::packed]]`, `#pragma pack` | kept: `__attribute__((packed))`, `aligned(16)`, the pragma | the same layout, [checked](#layout-check) |
 | templates, operators, `std::string`, `T&&` | skipped, with a warning | — |
 
 CppToC prints a warning for everything it skips or changes, with the header line.
@@ -363,12 +390,109 @@ Every struct becomes an immutable `final class` with:
   (`Lidar.builder().weight(2.5).build()`; list and string sizes are checked against the C array sizes in
   `build()`), and `equals` / `hashCode` / `toString` with record semantics (fields kept as `MemorySegment` compare
   by address);
-* `from(segment)`, `fromPointer(pointer)`, `toNative(allocator)`, `writeTo(segment, offset, allocator)`, and
+* `from(segment)`, `fromPointer(pointer)`, `pointer(address)`, `toPointer(allocator)`, `toNative(allocator)`,
+  `writeTo(segment, offset, allocator)`, and
   `LAYOUT`, the struct's C layout (checked against the C++ compiler's);
 * `allocateArray(arena, n)` for a `NativeArray<Lidar>`, and for every primitive or enum field `xAt(array, i)` and
   `setXAt(array, i, value)`: zero-copy access to one field of one element.
 
 `EMPTY` is what an all-zero struct reads as: 0, `""`, lists of zeros, nested structs of zeros, `null` pointers.
+
+**Pointer fields are `Pointer<T>`.** A field `Point *origin` is a `Pointer<Point>` (`null` for `NULL`): the
+address, read only when asked (`lidar.getOrigin().get()` copies the `Point` now; `set(point)` writes through it).
+
+* Reading a struct never follows its pointers, so a pointer the provider left dangling or uninitialized cannot
+  crash the JVM unless it is used. A struct that points to itself or to its own type (`Node *next`) needs nothing
+  special.
+* Writing the struct back gives C++ the address it had: a pointer into the provider's own memory stays one, and
+  passing a struct through Java changes nothing.
+* A pointer Java makes points to memory the caller chooses: `point.toPointer(arena)` copies the `Point` into
+  `arena`, which must outlive every use C++ makes of it (`Lidar.builder().origin(point.toPointer(arena))`).
+  Writing a struct allocates nothing.
+* Two pointers, and so two structs, are equal when their addresses are, as in C.
+
+**Enum fields keep their C value.** `getMode()` is the Java constant, or `null` for a value the Java enum has no
+constant for (a newer provider's, say); `getModeValue()` is always the value the struct holds, and writing the
+struct back to C (or `toBuilder()`) keeps it, so passing a struct through Java does not change it. The builder
+takes either: `mode(Mode.ON)` or `modeValue(7)`. A function that returns an unknown value throws
+`IllegalArgumentException` (`no Mode constant has the value 7`): regenerate the bindings from the newer headers.
+
+### Handles
+
+A type Java cannot see into (a class with virtual functions, private data or a base class, a struct with
+bit-fields) is opaque in C, and Java gets a **handle** class for it in `.types`: a typed address.
+
+```java
+Engine engine = NastyApi.createEngine(1);       // Engine *createEngine(int kind): null for NULL
+NastyApi.runEngine(engine);                     // void runEngine(Engine& engine): not null
+NastyApi.destroyEngine(engine);                 // the provider frees it, as in C++
+```
+
+* An `Engine` cannot be passed where a `Bits` is expected, as a `MemorySegment` could. Handles of the same
+  object are equal (`equals`, `hashCode` by address); `toString()` shows the address.
+* A handle does not own the object: nothing frees it when it is no longer used. Call the provider's function that
+  frees it, as C++ code would, and do not use the handle after that.
+* `Engine.of(segment)` makes one from an address that came from elsewhere (a jextract call); `engine.address()` is
+  the address. A struct field of type `Engine *` is an `Engine` too, and `Engine **out` is a `Ref<Engine>`.
+* A struct whose layout jextract's output does not give (a jextract bug on that header) is a handle too, with a
+  warning, rather than a `MemorySegment`.
+
+### Callbacks
+
+A function pointer parameter takes a Java lambda. Its interface has the callback's Java types: a struct is a
+value (a copy), an enum a Java enum, a `const char *` a `String`, an opaque type a handle, other pointers a
+`MemorySegment`. A typedef (`typedef int (*Visitor)(const Header&, Mode, const char*, void*)`) becomes an
+interface in `.types`, shared by every function that takes it; a function pointer declared in place
+(`void countOnThread(int n, void (*cb)(int i))`) a nested one, `WireApi.CountOnThreadCb`.
+
+```java
+int sum = WireApi.visitAll(3, (header, mode, label, user) -> header.getLength() * 10, MemorySegment.NULL);
+WireApi.countOnThread(100, i -> counted.addAndGet(i));      // called from the provider's own thread: fine
+```
+
+* **A lambda lives for the call.** Its upcall stub is made for the call and freed when the call returns, so it
+  suits functions that call back before they return (visitors, sorting, iteration), from any thread.
+* **An exception never reaches C++.** One that left a callback would end the JVM, so the stubs catch everything.
+  The first exception is rethrown by the API method when the call returns; until then the callback is not called
+  again, and C++ gets 0 (or `NULL`) from it.
+* **A callback the provider keeps** (a listener, a registration) must outlive the call: allocate it in an arena
+  and pass it to the overload that takes a `NativeCallback`. It is valid until the arena is closed: unregister it
+  first. Its exceptions cannot reach a caller (the provider may call it at any time, from any thread): they go
+  to the calling thread's uncaught exception handler.
+
+```java
+try (Arena listeners = Arena.ofShared()) {
+    NativeCallback<WireApi.RegisterListenerListener> listener =
+            WireApi.RegisterListenerListener.allocate(event -> events.add(event), listeners);
+    WireApi.registerListener(listener);
+    ...
+    WireApi.unregisterListener();
+}
+```
+
+A function pointer that is a struct field stays a `MemorySegment`, as does one whose signature has no C form.
+
+### Optional outputs and errno
+
+A pointer output (`int *count`, `void **out`, `Camera *camera` in the `Ref` overload, `Engine **out`) may be
+`Ref.none()`: the function gets `NULL`. Pass it only where the provider documents the output as optional (it
+skips it); a function that writes through the pointer without checking would crash. A `null` `Ref` is taken for
+a mistake and throws `NullPointerException` before the call, as before; a C++ reference (`int&`) is never NULL,
+so `Ref.none()` there throws `IllegalArgumentException`.
+
+```java
+SensorApi.stats(count, Ref.none());             // void stats(int *count, double *mean): mean skipped
+```
+
+For providers that report errors through `errno`, `SafeWrapper.lastErrno()` is `errno` as the last provider
+function called on this thread left it. The safe wrapper calls each function with `errno` 0 and keeps the value
+right after it returns, before the JVM or the next call can change it; 0 means the function did not set it.
+
+```java
+if (FileApi.openLog(path) < 0) {
+    int errno = SafeWrapper.lastErrno();        // ENOENT (2), say
+}
+```
 
 ### Arrays: `NativeArray`
 
@@ -389,9 +513,8 @@ try (Arena arena = Arena.ofConfined()) {                // Java owns the memory
 * **The array size is a contract the signature does not carry.** A C++ `Camera*` takes no length, so list such
   parameters in `providerArrayParameters` with the size the provider assumes. The generated code checks every
   `NativeArray` against it and throws `IllegalArgumentException` before the call for a smaller one.
-* When a struct with a pointer field (`Lidar.origin`) is passed together with a `NativeArray`, what the pointer
-  points to is allocated in that array's arena, since C++ may store the struct in the array: it stays valid until
-  the arena is closed.
+* A struct C++ stores in an array keeps its pointer fields: what they point to must stay valid as long as C++
+  uses them. `cameras.allocator()` allocates memory that lives as long as the array, for `point.toPointer(...)`.
 
 Other struct and string arguments are copied into per-thread scratch memory that is reused when the call returns.
 For a function that keeps such a pointer after returning, call the jextract method (`safe_<name>` in
@@ -560,52 +683,132 @@ double count = SafeWrapper.callWithErrorHandler(SafeErrorHandler.IGNORE, () -> {
 * **A safe wrapper built with a different compiler family or C++ runtime than the provider library.** Its catch
   may then not recognize the provider's exceptions. See [Compiler](#compiler).
 
-## Native libraries in the jar
+## Native libraries: found, bundled and loaded by themselves
 
-By default (`bundleNativeLibraries`) the plugin copies the libraries into the project's resources, so they end up
-in the jar next to the API:
+An application of the bindings is plain Java: it calls the API, and the native libraries are there. It does not
+name a library, set `java.library.path` or `LD_LIBRARY_PATH`, copy files, or call anything first. Three parts make
+that work.
+
+**1. The build finds every library the provider library needs.** A shipped provider library usually needs more
+libraries of the same provider (`libdevreg.so` needs `libdevcore.so.1`, which needs `libdevutil.so.2`...), built
+without an rpath: on their own they find each other only through `LD_LIBRARY_PATH`. The goal reads the provider
+library's ELF dynamic section (its DT_NEEDED entries, and theirs, in plain Java: no `ldd`, no `readelf`) and looks
+each one up like the dynamic linker does, in the library's `$ORIGIN` RUNPATH and in the provider's library folder.
+What it finds there is the provider's, and goes into the jar; the rest is the system's (`libstdc++.so.6`,
+`libc.so.6`...) and stays the system's. The build log shows both:
 
 ```
-com/example/devices/native/linux-x86_64/libraries.txt      their load order: libdevreg.so, libdevreg_safe.so
-com/example/devices/native/linux-x86_64/libdevreg.so       the provider library (and its providerRuntimeLibraries)
-com/example/devices/native/linux-x86_64/libdevreg_safe.so  the safe wrapper library
+[INFO] native libraries, in load order: libdevutil.so.2, libdevcore.so.1, libdevreg.so, libdevreg_safe.so; from the system: libstdc++.so.6, libm.so.6, libgcc_s.so.1, libc.so.6
 ```
 
-The first API class the application uses loads them (`NativeLibraries`, called by `SafeWrapper`). It loads each
-one by its full path, with `System.load`. It never calls `System.loadLibrary`, so nothing is looked for on
-`java.library.path` or in the system's library folders: the location is the one the build chose, or the one the
-variable below names. From the first of:
+It warns about what may not work where the application runs: a library needed from the system that this machine
+does not have either, a dependency without a SONAME. Nothing has to be listed: `providerRuntimeLibraries` is only
+for libraries the provider loads itself, with `dlopen`, which no DT_NEEDED entry names.
+
+To see what a provider library brings before writing any configuration:
+
+```sh
+java -cp native-to-ffm-bindings-generator-1.0.0-SNAPSHOT.jar io.nativeffm.elf.LoadOrder sdk/lib/libdevreg.so
+```
+
+**2. The jar carries them, in order** (by default; `bundleNativeLibraries` false leaves them where they are), each
+under the name the dynamic linker knows it by, its SONAME:
+
+```
+com/example/devices/native/linux-x86_64/libraries.txt       the load order: each library after the ones it needs
+com/example/devices/native/linux-x86_64/libdevutil.so.2     the provider library's dependencies
+com/example/devices/native/linux-x86_64/libdevcore.so.1
+com/example/devices/native/linux-x86_64/libdevreg.so        the provider library
+com/example/devices/native/linux-x86_64/libdevreg_safe.so   the safe wrapper library, last
+com/example/devices/native/files/registry.cfg               the additional files
+```
+
+`libraries.txt` also records, as comments, the oldest system the libraries run on (see [Deploying](#deploying)).
+If it ever disagrees with the API classes (a jar put together from two builds), loading stops with a clear error,
+rather than loading only some of the libraries.
+
+**3. The generated `NativeLibraryLoader` loads them, on the first call** (by default; see below to take it over).
+Each API method starts with a check
+that costs a volatile read once the libraries are loaded. The first call loads them all, in the order of
+`libraries.txt`, then checks the struct layouts ([Layout check](#layout-check)). It is thread-safe and runs once.
+Constants and value classes do not need the libraries, and using them loads nothing.
+
+The loader loads each library by its full path, with `System.load`. A library loaded first is what the dynamic
+linker gives to the libraries loaded after it that need it (it matches their DT_NEEDED entry with its SONAME), so
+nothing is searched for. It never calls `System.loadLibrary`, so nothing comes from `java.library.path` or the
+system's library folders, other than the system's own libraries. The libraries come from the first of:
 
 1. **The folder in `DEVREG_LIBRARY_DIR`** (the environment variable, or a system property of that name, which
-   wins), when it is set. All the libraries must be there (`libdevreg.so`, `libdevreg_safe.so`); a missing one is
-   an error, not a reason to look elsewhere. The name is
-   `<PROVIDERLIBRARY>_LIBRARY_DIR` by default; `libraryDirVariable` sets another.
-2. **The jar**, when it has a folder for the machine the JVM runs on (`linux-x86_64`, or `linux-aarch64` for a
-   jar built on one): the files are copied into a new temporary folder that only the current user can read, and
-   loaded in the order of `libraries.txt`. The folder is deleted when the JVM exits (the folder of a JVM that
-   crashes or is killed stays). `-Dnative-to-ffm.extract.dir=/some/dir` makes it there instead of in `java.io.tmpdir` (for a
-   `/tmp` mounted `noexec`, where libraries cannot be loaded from).
-3. **The folders the libraries were in when the API was generated** (`providerLibraryDir`,
-   `safeWrapperLibraryDir`), with `bundleNativeLibraries` false: for a build that runs where it was built.
+   wins), when it is set. All the libraries must be there, under the names above, and so must the additional
+   files. A missing one is an error, not a reason to look elsewhere. The name is `<PROVIDERLIBRARY>_LIBRARY_DIR`
+   by default; `libraryDirVariable` sets another.
+2. **The jar**, when it has a folder for the machine the JVM runs on (`linux-x86_64`, or `linux-aarch64` for a jar
+   built on one). The libraries and additional files are copied into a new folder that only the current user can
+   read, in `java.io.tmpdir`. `-Dnative-to-ffm.extract.dir=/some/dir` puts it elsewhere, for a `/tmp` mounted
+   `noexec`. The folder is deleted when the JVM exits. A JVM that is killed or crashes cannot delete its own, so
+   each JVM holds a lock on its folder while it runs. The next JVM that extracts deletes the folders whose lock is
+   free.
+3. **The paths the libraries had when the API was generated**, with `bundleNativeLibraries` false: for a build
+   that runs where it was built.
 
-If none applies (a jar built on x86-64, run on aarch64, and no variable), the `UnsatisfiedLinkError` says what to
-set:
+**When it fails**, the first call throws an `UnsatisfiedLinkError` that says which library, from where, and what to
+set. Every later call throws it again, with the first one as its cause: no `ExceptionInInitializerError`, and no
+`NoClassDefFoundError` that hides the reason. For example:
 
 ```
 no native libraries for linux-aarch64: the jar has none for it (com/example/devices/native/linux-aarch64/), and
-DEVREG_LIBRARY_DIR is not set. Set it to the folder with libdevreg.so, libdevreg_safe.so.
+DEVREG_LIBRARY_DIR is not set. Set it to the folder with libdevutil.so.2, libdevcore.so.1, libdevreg.so, libdevreg_safe.so.
+
+cannot load libdevcore.so.1 (2 of 4, from the jar (/tmp/native-to-ffm-4711-...)): ... libtbb.so.12: cannot open
+shared object file: No such file or directory. A library it needs is neither bundled nor on this machine: ...
 ```
 
-The safe wrapper library finds the provider library next to it (its rpath includes `$ORIGIN`). Code that calls the libraries before any API class has
-(white-box tests that call the jextract bindings, say) calls `SafeWrapper.loadNativeLibraries()` first.
+**To see it work**, set `-Dnative-to-ffm.verbose=true`. It logs each library as it is loaded (with
+`System.Logger`, at INFO; without the property, at DEBUG):
+
+```
+INFO: native-to-ffm: loaded /tmp/native-to-ffm-4711-.../libdevutil.so.2
+INFO: native-to-ffm: loaded /tmp/native-to-ffm-4711-.../libdevcore.so.1
+INFO: native-to-ffm: loaded /tmp/native-to-ffm-4711-.../libdevreg.so
+INFO: native-to-ffm: loaded /tmp/native-to-ffm-4711-.../libdevreg_safe.so
+INFO: native-to-ffm: loaded libdevutil.so.2, libdevcore.so.1, libdevreg.so, libdevreg_safe.so from the jar (...) in 41 ms
+```
+
+**Automatic loading is the default; the application can take it over.** `NativeLibraries` (in
+`<basePackage>.runtime`) is for an application that wants to decide when the libraries load, from where, or
+whether the API may load them by itself:
+
+```java
+NativeLibraries.load();                              // now: at start-up, to fail early and keep the first call fast
+NativeLibraries.load(Path.of("/opt/devices/lib"));   // from a folder of its own: every library in names() must be there
+NativeLibraries.isLoaded();  NativeLibraries.names();  NativeLibraries.source();
+```
+
+Automatic loading can be turned off, and then nothing loads until the application calls `load()` or
+`load(folder)`. A call into the API before that throws an `IllegalStateException` that says so:
+
+| where | how | who decides |
+|---|---|---|
+| build | `<autoLoadNativeLibraries>false</autoLoadNativeLibraries>` (or `-Dnative-to-ffm.autoLoadNativeLibraries=false`) | the bindings project: its jar waits for `load()` |
+| run | `-Dcom.example.devices.autoLoadNativeLibraries=false` (or `=true`), the base package + `.autoLoadNativeLibraries` | the application: wins over the build's choice |
+
+```
+IllegalStateException: the native libraries are not loaded, and automatic loading is off
+(-Dcom.example.devices.autoLoadNativeLibraries=false): call NativeLibraries.load(), or NativeLibraries.load(folder),
+before the first call into the API
+```
+
+The libraries load once: `load()` after they are loaded does nothing, and `load(folder)` from another folder is an
+`IllegalStateException` (a library cannot be unloaded). An explicit `load` that fails can be tried again; a failed
+automatic load is remembered, as above.
+
+**What stays the system's.** The system's own libraries (`libstdc++`, `libc`, `libm`, `libgcc_s`) are not bundled:
+the machine that runs the application needs them, as for any C++ program built with that compiler. A dependency
+without a SONAME is bundled, but the dynamic linker cannot match it to the library that needs it. The build warns
+about it: ask the provider for a library linked with `-Wl,-soname`.
 
 **One architecture per build.** The jar carries the libraries of the machine it was built on (`linux-x86_64`),
 because the safe wrapper is compiled there.
-
-**The libraries the provider library needs.** `providerRuntimeLibraries` lists the provider's other libraries,
-which are bundled (or looked for in the same folders) and loaded first. System libraries (`libstdc++`, `libc`) are
-not bundled: the machine that runs the application needs them, as for any C++ program built
-with that compiler.
 
 ## Additional files
 
@@ -691,16 +894,105 @@ add `exports` for `.api`, `.types` and `.runtime` to it, and do not export `.int
 
 ## Layout check
 
-When the first API class is loaded, `SafeWrapper` compares every struct's Java layout (from the C view) with what
-the C++ compiler reports (`safe_layout_*`). A difference throws a `LinkageError` before any call is made:
+Java reads and writes structs with the layouts jextract computed from the C views; C++ with its own. They are
+compared twice.
+
+**At build time.** CppToC writes `<name>_layouts.cpp`, a program that only prints each struct's `sizeof`,
+`alignof` and field offsets (it includes the provider's headers; no provider code is linked or run). The goal
+compiles it with the safe wrapper's compiler, includes, defines and options, runs it, and RecordGen compares the
+result with jextract's layouts. A difference stops the build:
+
+```
+[ERROR] RecordGen: the C views lay out 1 struct differently from the C++ compiler, so Java would read and write the wrong bytes:
+  struct Config: sizeof is 24 in C++, 8 in the C view; alignof is 8 in C++, 4 in the C view
+The C++ compiler sees something jextract does not: a define (give it in providerDefines, ...), an option that
+changes layouts (-m32, -fpack-struct), a #pragma or attribute the C view lost, or another header. ...
+```
+
+A struct C++ aligns more strictly than jextract (`alignas(16)`, `aligned(8)`: jextract keeps the size and the
+offsets, not the larger alignment) gets the larger alignment in its `LAYOUT`, so Java allocates it aligned. A
+struct with `#if` inside is compared by `sizeof` and `alignof` (its fields depend on the defines). If the program
+cannot be built or run (a header that needs more than its include folders, a build folder mounted `noexec`), the
+build warns and goes on: the check at the first call still runs.
+
+**At the first call.** After loading the libraries, `SafeCalls` compares every struct's Java layout with what the
+safe wrapper library reports (`safe_layout_*`). A difference throws a `LinkageError` before any call is made:
 
 ```
 struct Camera does not match the C++ layout; model is at offset 20 in C++, 18 in Java.
 Regenerate the bindings from the provider's current header.
 ```
 
-That catches a provider header that changed without a rebuild, a `#pragma pack` or compiler flag that differs,
-and anything CppToC translated wrongly.
+That catches a provider library or header that changed after the build, and bindings run with another build's
+libraries.
+
+## Deploying
+
+What the machine that runs the application needs, and what to know about running there.
+
+* **A JDK 25 and native access.** Run with `--enable-native-access=<the bindings' module>` (module path) or
+  `--enable-native-access=ALL-UNNAMED` (class path). Without it, JDK 25 prints a warning when the libraries load,
+  and later JDKs will refuse to load them. A library jar cannot grant this for the application: the launcher's
+  command line does, or the `Enable-Native-Access: ALL-UNNAMED` manifest entry of an executable jar.
+* **A system as new as the build machine's.** The safe wrapper is compiled on the build machine, against its
+  glibc and libstdc++; the provider's libraries were compiled against the provider's. The build log says what
+  the jar needs, and `libraries.txt` in the jar keeps it:
+
+  ```
+  [INFO] runs where the system has at least: GLIBC_2.34, GLIBCXX_3.4.29, CXXABI_1.3.9, GCC_3.0 (libc.so.6 GLIBC_2.34; ...)
+  ```
+
+  An older system fails to load them, with ``version `GLIBC_2.34' not found``. Build the bindings on the oldest
+  Linux the application runs on (an old distribution's container image is the usual way).
+* **A writable folder for the libraries.** They are copied out of the jar into `java.io.tmpdir`. Where that is
+  mounted `noexec`, or the file system is read-only (a locked-down container), set `-Dnative-to-ffm.extract.dir`
+  to a writable, executable folder. Or put the libraries into the image (`libraries.txt` names them, in load order)
+  and set `<PROVIDERLIBRARY>_LIBRARY_DIR` to that folder: then nothing is extracted.
+* **Threads.** The generated API adds no locking: it is as thread-safe as the provider's library. A provider that
+  is not thread-safe needs the application to serialize its calls. Calls from virtual threads work. A native call
+  pins its virtual thread to the carrier thread for the call's duration, as any FFM call does. The argument memory
+  is borrowed from a small pool, so it does not grow with the number of virtual threads.
+* **Several bindings jars in one JVM.** Each API calls its own safe wrapper library: jextract's bindings look the
+  functions up in that library alone (`NativeLibraryLoader.SYMBOLS`), so two vendors' jars on one class path do
+  not call each other's `safe_*` functions.
+* **One version of a native library per process.** The dynamic linker gives a library's DT_NEEDED entry the
+  first library loaded with that name, whichever class loader or jar loaded it. So two versions of the same
+  bindings in one JVM (two class loaders: a redeploy, two web applications) cannot both work, and the loader
+  says so instead of letting the second one call the first one's library: `UnsatisfiedLinkError: libdevreg.so is
+  loaded in this process already, from ..., and that is another version of it ... One version of a native library
+  per process`. The same jar in two class loaders is fine (the same content), and so are two jars that bundle the
+  same version of a dependency. A dependency the system loaded already (from outside any bindings jar: the
+  system's `libz.so.1`, say) is a warning, not an error: the provider gets that one, as the same SONAME promises a
+  compatible library. Restart the JVM to switch versions (application servers: a full restart, not a redeploy).
+* **Jars for several architectures.** A jar has the libraries of the architecture it was built on
+  (`native/linux-x86_64/`). To serve several, build on each and merge their `native/linux-<arch>/` folders into one
+  jar: the builds of the same headers have the same API id (`# api ...` in each `libraries.txt`), which the API
+  classes check, so the dependencies may differ by architecture but a folder from another generation is refused.
+
+## Troubleshooting
+
+| what you see | why | what to do |
+|---|---|---|
+| `...GenerateMojo has been compiled by a more recent version of the Java Runtime (class file version 69.0)` | Maven runs on a JDK older than 25 | set `JAVA_HOME` to a JDK 25 for Maven |
+| `cannot run jextract 'jextract'` | jextract is not on the `PATH` | `-Djextract.executable=/opt/jextract-25/bin/jextract` |
+| `set providerDir: ...` | no provider folder configured | `<providerDir>` (headers in `include/`, the library in `lib/`) |
+| `several libraries in ... that no other library there needs (liba.so, libb.so)` | the provider ships more than one top library | `<providerLibrary>` (the one the headers declare) |
+| build warning: `libfoo.so.2 (needed by ...) is neither in the provider's folders nor in this machine's library folders` | a dependency the provider did not ship next to its library | put it into the library folder, or `<providerLibrarySearchDirs>` |
+| ``UnsatisfiedLinkError: ... version `GLIBC_2.34' not found`` | the runtime system is older than the build's (see the build's "runs where the system has at least") | build on an older Linux, or run on a newer one |
+| `UnsatisfiedLinkError: ... cannot open shared object file` | a library the provider needs is neither bundled nor installed | install it, or put it into the provider's folder and rebuild |
+| `UnsatisfiedLinkError: no native libraries for linux-aarch64` | the jar was built on another architecture | build the bindings on that architecture |
+| `UnsatisfiedLinkError: ... the jar mixes two builds; rebuild it` | the jar's `libraries.txt` comes from another generation than its classes (a partial or mixed build; its `# api` id differs) | `mvn clean package` |
+| `UnsatisfiedLinkError: libfoo.so is loaded in this process already, from ..., and that is another version of it` | two versions of the bindings (or of a library two jars bundle) in one JVM: two class loaders, a redeploy | one version per JVM: restart it (see [Deploying](#deploying)) |
+| build error: `the C views lay out 1 struct differently from the C++ compiler` | the C++ compiler sees a define or option jextract does not, or a layout the C view lost | the define in `providerDefines`, not `safeWrapperCompilerOptions`; see [Layout check](#layout-check) |
+| build warning: `the layout probe ... does not compile` | the provider's headers cannot be compiled on their own with the include folders given | add the missing include folders; the check at the first call still runs |
+| build warning: `struct X is opaque in C (has bit-fields ...)` | Java cannot read or write bit-fields | Java gets a handle class for it (pointers only; see [Handles](#handles)) |
+| `IllegalArgumentException: no Mode constant has the value 7` | the provider returns an enum value the bindings do not know (a newer provider) | regenerate the bindings from its headers; struct fields keep the value (`getModeValue()`) |
+| `IllegalStateException: the native libraries are not loaded, and automatic loading is off` | `autoLoadNativeLibraries` false, or `-D<base>.autoLoadNativeLibraries=false` | call `NativeLibraries.load()` first, or turn automatic loading on |
+| `WARNING: A restricted method in java.lang.System has been called` | native access not enabled | `--enable-native-access=...` (see [Deploying](#deploying)) |
+| `LinkageError: struct ... layout differs` | the headers do not match the library, or a packing pragma the C view lost | see [Layout check](#layout-check) |
+
+`-Dnative-to-ffm.verbose=true` logs where each library loads from. At build time, the first log lines show every
+default the goal chose.
 
 ## Performance
 
@@ -714,11 +1006,20 @@ in/out pointers), JDK 25 on a 2-core cloud VM:
   call returns: no `Arena`, `malloc` or `free` per call.
 * **Arrays**: a `NativeArray` is passed without copying. `get(i)` reads straight from memory into the object; for
   hot loops over one field, `Camera.weightAt(cameras, i)` is a single memory read (~1 ns, the same as raw FFM).
-  Pointer fields of stored structs are carved out of 64 KB chunks of the array's arena.
+  Writing a struct allocates nothing (its pointer fields are addresses); what `toPointer(array.allocator())`
+  copies is carved out of 64 KB chunks of the array's arena.
 * **Big structs**: HotSpot never JIT-compiles a method over 8000 bytes of bytecode, so for structs with more than
   32 fields the per-field code is split into methods of 32 fields (for a 402-field struct: passing it 15x faster,
   reading it 9x faster than one big method).
-* **Startup**: the layout check is one native call per struct, when the first API class is loaded.
+* **Startup**: on the first call, the libraries are copied out of the jar and loaded (tens of milliseconds for
+  small libraries; it grows with their size), and the layout check makes one native call per struct. Later calls
+  pay a volatile read.
+* **Virtual threads**: 200,000 calls from 200,000 virtual threads grow the process by about 57 MB, which is the
+  heap. A scratch buffer per thread, as platform threads keep, would have added about 400 MB of native memory
+  that only the garbage collector frees.
+* **Builds**: when nothing it is generated from has changed, the goal skips the generation (see
+  [Parameters](#parameters)): an unchanged build costs what Maven costs (1.5 s instead of about 4 s for the
+  fruit store example).
 
 ## Compiler
 
@@ -728,8 +1029,10 @@ library: libstdc++ or libc++). With a different runtime, `catch (const std::exce
 provider's exceptions: at best `catch (...)` gets them, reported as `SAFE_UNKNOWN_EXCEPTION` without a message.
 
 The compiler is `$CXX`, else `c++`; `-Dnative-to-ffm.compiler=clang++` (or `safeWrapperCompiler`) chooses another.
-The command is `c++ -std=c++17 -O2 -fPIC -shared -Wl,--no-undefined`, with two rpaths: `$ORIGIN` (where the jar
-puts both libraries) and `$ORIGIN/<the provider library's folder>`. The build log shows it in full.
+The command is `c++ -std=c++17 -O2 -fPIC -shared -Wl,--no-undefined`, then `-D` for each of `providerDefines` and
+`safeWrapperCompilerOptions` as they are, with two rpaths: `$ORIGIN` (where the jar puts both libraries) and
+`$ORIGIN/<the provider library's folder>`. The build log shows it in full. The same compiler, with the same
+includes, defines and options, builds and runs the [layout probe](#layout-check).
 
 ## Air-gapped environments
 
@@ -768,14 +1071,18 @@ and a JDK: the native libraries are in it.
 ```sh
 mvn install                                                       # the plugin, into the local repository
 ./install-offline.sh target/native-to-ffm-bindings-generator-1.0.0-SNAPSHOT.jar pom.xml   # the same, without Maven
-JAVA=/path/to/jdk-25/bin/java JEXTRACT=/path/to/jextract src/test/golden.sh
-JAVA=/path/to/jdk-25/bin/java src/test/exceptions.sh
-JAVA=/path/to/jdk-25/bin/java JEXTRACT=/path/to/jextract src/test/samples.sh
+JAVA=/path/to/jdk-25/bin/java JEXTRACT=/path/to/jextract src/test/all.sh    # every test: the four below
 ```
 
-`golden.sh` runs the generators on every sample and test header and compares everything they write with
-`src/test/expected/`; `exceptions.sh` throws every kind of exception through a compiled safe wrapper; `samples.sh`
-runs the goal in Maven on the samples, with their minimal configuration. How the plugin works, and how to review
+`all.sh` runs, in order: `golden.sh`, which runs the generators on every sample and test header and compares
+everything they write with `src/test/expected/` (with each case's layout probe compiled by `c++`); `exceptions.sh`,
+which throws every kind of exception through a compiled safe wrapper; `samples.sh`, which runs the goal in Maven
+on the samples with their minimal configuration (and runs one sample's application from its jar); and
+`runtime.sh`, which runs generated bindings where one jar on one class path is not the whole story: two vendors'
+jars together, two versions of one in two class loaders, packed and aligned structs, unknown enum values, a
+struct argument bigger than the scratch memory, a define the C++ compiler alone gets (the build must stop), a
+provider shipped as `libfoo.so.1` only with its own libstdc++. `samples.sh` and `runtime.sh` need the plugin
+installed. How the plugin works, and how to review
 a change, is in `DESIGN.md`; for an AI agent working on the code, `AGENTS.md` and the skill in
 `.claude/skills/native-to-ffm-generator/` are the starting point.
 

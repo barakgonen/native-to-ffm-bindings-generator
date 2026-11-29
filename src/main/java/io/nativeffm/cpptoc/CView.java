@@ -86,18 +86,22 @@ final class CView {
         for (int[] r : s.typeRanges) typeEdits(u, e, r[0], r[1], true);   // a & left is in a function type
         for (int[] r : s.exprRanges) exprEdits(u, e, r[0], r[1], s.local);
         int from = s.hoistFrom >= 0 ? s.hoistFrom : s.first;
+        String attrs = s.layoutAttrs.isEmpty() ? ""                 // packed, aligned(N), alignas(N): one GNU group
+                : " __attribute__((" + String.join(", ", new java.util.LinkedHashSet<>(s.layoutAttrs)) + "))";
+        int trail = u.sig(s.close + 1), trailEnd = u.skipAttributes(trail);
+        if (trailEnd > trail) e.drop(trail, u.prevSig(trailEnd));    // } __attribute__((packed)) Name; moved up
         if (s.typedefForm) {
-            e.replace.put(s.kwIdx, kwC);
+            e.replace.put(s.kwIdx, kwC + attrs);
             e.drop(u.sig(s.kwIdx + 1), s.open - 1);
             if (s.tag != null) e.after.put(s.kwIdx, " " + s.tag);
             return pre + dedent(u, u.render(from, itemLast, e), from);
         }
         e.drop(s.declFrom, s.declTo);
         if (s.forwardDeclared) {                               // typedef written above: struct Node {...};
-            e.replace.put(s.kwIdx, kwC + " " + s.cName);
+            e.replace.put(s.kwIdx, kwC + attrs + " " + s.cName);
             e.replace.put(s.close, "}");
         } else {
-            e.replace.put(s.kwIdx, "typedef " + kwC + " " + s.cName);
+            e.replace.put(s.kwIdx, "typedef " + kwC + attrs + " " + s.cName);
             e.replace.put(s.close, "} " + s.cName);
         }
         e.drop(u.sig(s.kwIdx + 1), s.open - 1);

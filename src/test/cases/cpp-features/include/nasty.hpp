@@ -53,8 +53,6 @@ typedef struct {
         int asInt;
         float asFloat;
     };
-    unsigned flags : 3;
-    unsigned more : 5;
     Vec2 where[Vec2::DIM];
     void (*callback)(int, const Vec2&);
     alignas(16) double aligned;
@@ -67,6 +65,12 @@ struct Node {
     Node* next;
 private:
     void helper();
+};
+
+struct Bits {                                  // opaque: bit-fields
+    unsigned flags : 3;
+    unsigned : 0;
+    unsigned more : 5;
 };
 
 class Engine {                                 // opaque: virtual functions
@@ -97,6 +101,7 @@ NASTY_API Vec2 add(Vec2 a, const Vec2& b);
 NASTY_API Vec2& origin();
 NASTY_API const char* describe(const Item& item);
 NASTY_API Engine* createEngine(int kind);
+NASTY_API unsigned bitFlags(const Bits* bits);
 NASTY_API void destroyEngine(Engine* engine);
 NASTY_API void runEngine(Engine& engine);
 NASTY_API Color mix(Color a, const Color& b);

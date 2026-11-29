@@ -8,6 +8,7 @@
  *   - const references to numbers and enums are passed by value.
  *   - F's return value is stored in *result (if result is not NULL); there is no result parameter for void.
  *   - after a failure, safe_last_error_*() describe it, until the next failing call on the same thread.
+ *   - safe_last_errno() is errno as F left it (F is called with errno 0), until the next call on the thread.
  * The line "@wraps <declaration>" above each function names the provider function it wraps.
  */
 #ifndef NASTY_SAFE_H
@@ -29,6 +30,9 @@ const char *safe_last_error_function(void);
 const char *safe_last_error_type(void);
 const char *safe_last_error_message(void);
 
+/* errno as the last provider function called on the calling thread left it (0: it did not set it). */
+int safe_last_errno(void);
+
 /** @wraps int nasty::sum(const int* values, std::size_t count) */
 int safe_sum(const int *values, size_t count, int *result);
 
@@ -43,6 +47,9 @@ int safe_describe(const Item *item, const char **result);
 
 /** @wraps Engine* nasty::createEngine(int kind) */
 int safe_createEngine(int kind, Engine **result);
+
+/** @wraps unsigned nasty::bitFlags(const Bits* bits) */
+int safe_bitFlags(const Bits *bits, unsigned *result);
 
 /** @wraps void nasty::destroyEngine(Engine* engine) */
 int safe_destroyEngine(Engine *engine);

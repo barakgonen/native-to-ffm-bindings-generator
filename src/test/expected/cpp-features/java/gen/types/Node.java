@@ -4,6 +4,7 @@ package gen.types;
 import gen.internal.RecordSupport;
 import gen.runtime.NativeArray;
 import gen.runtime.NativeRecord;
+import gen.runtime.Pointer;
 
 import java.lang.foreign.*;
 import java.util.List;
@@ -25,7 +26,7 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  */
 public final class Node implements NativeRecord {
 
-    /** The struct's C layout (checked against the C++ compiler's when the first API class is loaded). */
+    /** The struct's C layout (checked against the C++ compiler's on the first call into the API). */
     public static final GroupLayout LAYOUT = gen.ffi.Node.layout();
     private static final MemorySegment ZEROS$ = Arena.global().allocate(LAYOUT);
     private static final long inner$OFFSET = RecordSupport.offset(LAYOUT, "inner");
@@ -42,7 +43,8 @@ public final class Node implements NativeRecord {
 
     private final Inner inner;
     private final Kind kind;
-    private final MemorySegment next;
+    private final int kind$value;
+    private final Pointer<Node> next;
 
     /**
      * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
@@ -56,6 +58,7 @@ public final class Node implements NativeRecord {
     private Node(Builder b$) {
         this.inner = b$.inner;
         this.kind = b$.kind;
+        this.kind$value = b$.kind$value;
         this.next = b$.next;
     }
 
@@ -69,8 +72,17 @@ public final class Node implements NativeRecord {
         return kind;
     }
 
-    /** {@code Node *next} */
-    public MemorySegment getNext() {
+    /**
+     * The C value of {@code kind}. Unlike {@code getKind()}, which is {@code null} for a value that
+     * {@link Kind} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getKindValue() {
+        return kind$value;
+    }
+
+    /** {@code Node *next} ({@code null} for {@code NULL}) */
+    public Pointer<Node> getNext() {
         return next;
     }
 
@@ -89,14 +101,15 @@ public final class Node implements NativeRecord {
         Builder b$ = new Builder();
         b$.inner = this.inner;
         b$.kind = this.kind;
+        b$.kind$value = this.kind$value;
         b$.next = this.next;
         return b$;
     }
 
     private Node(MemorySegment struct, long base$) {
         this.inner = Inner.read$(struct, base$ + inner$OFFSET);
-        this.kind = Kind.ofOrNull(struct.get(kind$ELEM, base$ + kind$OFFSET));
-        this.next = struct.get(next$ELEM, base$ + next$OFFSET);
+        this.kind = Kind.ofOrNull(this.kind$value = struct.get(kind$ELEM, base$ + kind$OFFSET));
+        this.next = Node.pointer(struct.get(next$ELEM, base$ + next$OFFSET));
     }
 
     static Node read$(MemorySegment struct, long offset) {
@@ -113,6 +126,22 @@ public final class Node implements NativeRecord {
         if (pointer == null || pointer.address() == 0) return null;
         long size = LAYOUT.byteSize();
         return from(pointer.byteSize() >= size ? pointer : pointer.reinterpret(size));
+    }
+
+    /**
+     * A {@link Pointer} to the struct at {@code address}, for a pointer field: nothing is read until
+     * {@code get()}. {@code null} for {@code NULL}.
+     */
+    public static Pointer<Node> pointer(MemorySegment address) {
+        return Pointer.of(address, LAYOUT, Node::from);
+    }
+
+    /**
+     * Copies this value into a struct allocated with {@code allocator}, and points to it: for a pointer
+     * field ({@code .origin(point.toPointer(arena))}). The memory must outlive every use C makes of it.
+     */
+    public Pointer<Node> toPointer(SegmentAllocator allocator) {
+        return Pointer.of(toNative(allocator), LAYOUT, Node::from);
     }
 
     /** Allocates a struct with {@code allocator} and writes this value into it. */
@@ -149,8 +178,8 @@ public final class Node implements NativeRecord {
     public void writeTo(MemorySegment struct, long offset$, SegmentAllocator allocator) {
         struct.asSlice(offset$, LAYOUT.byteSize()).fill((byte) 0);
         RecordSupport.write(this.inner, struct, offset$ + inner$OFFSET, allocator);
-        struct.set(kind$ELEM, offset$ + kind$OFFSET, RecordSupport.enumValue(this.kind));
-        struct.set(next$ELEM, offset$ + next$OFFSET, RecordSupport.orNull(this.next));
+        struct.set(kind$ELEM, offset$ + kind$OFFSET, this.kind$value);
+        struct.set(next$ELEM, offset$ + next$OFFSET, Pointer.addressOf(this.next));
     }
 
     @Override
@@ -158,7 +187,7 @@ public final class Node implements NativeRecord {
         if (this == o) return true;
         if (!(o instanceof Node that$)) return false;
         if (!java.util.Objects.equals(this.inner, that$.inner)) return false;
-        if (!java.util.Objects.equals(this.kind, that$.kind)) return false;
+        if (this.kind$value != that$.kind$value) return false;
         if (!java.util.Objects.equals(this.next, that$.next)) return false;
         return true;
     }
@@ -167,7 +196,7 @@ public final class Node implements NativeRecord {
     public int hashCode() {
         int h = 0;
         h = 31 * h + java.util.Objects.hashCode(this.inner);
-        h = 31 * h + java.util.Objects.hashCode(this.kind);
+        h = 31 * h + Integer.hashCode(this.kind$value);
         h = 31 * h + java.util.Objects.hashCode(this.next);
         return h;
     }
@@ -176,7 +205,7 @@ public final class Node implements NativeRecord {
     public String toString() {
         StringBuilder sb = new StringBuilder("Node[");
         sb.append("inner=").append(this.inner);
-        sb.append(", kind=").append(this.kind);
+        sb.append(", kind=").append(this.kind != null || this.kind$value == 0 ? String.valueOf(this.kind) : String.valueOf(this.kind$value));
         sb.append(", next=").append(this.next);
         return sb.append(']').toString();
     }
@@ -186,7 +215,8 @@ public final class Node implements NativeRecord {
 
         private Inner inner;
         private Kind kind;
-        private MemorySegment next;
+        private int kind$value;
+        private Pointer<Node> next;
 
         private Builder() {
         }
@@ -200,11 +230,19 @@ public final class Node implements NativeRecord {
         /** {@code Kind kind} */
         public Builder kind(Kind kind) {
             this.kind = kind;
+            this.kind$value = kind == null ? 0 : kind.value();
             return this;
         }
 
-        /** {@code Node *next} */
-        public Builder next(MemorySegment next) {
+        /** Sets {@code Kind kind} by its C value, which may be one that {@link Kind} has no constant for. */
+        public Builder kindValue(int value) {
+            this.kind = Kind.ofOrNull(value);
+            this.kind$value = value;
+            return this;
+        }
+
+        /** {@code Node *next} ({@code null} for {@code NULL}) */
+        public Builder next(Pointer<Node> next) {
             this.next = next;
             return this;
         }

@@ -4,6 +4,7 @@ package gen.types;
 import gen.internal.RecordSupport;
 import gen.runtime.NativeArray;
 import gen.runtime.NativeRecord;
+import gen.runtime.Pointer;
 
 import java.lang.foreign.*;
 import java.util.List;
@@ -24,7 +25,7 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  */
 public final class Camera implements NativeRecord {
 
-    /** The struct's C layout (checked against the C++ compiler's when the first API class is loaded). */
+    /** The struct's C layout (checked against the C++ compiler's on the first call into the API). */
     public static final GroupLayout LAYOUT = gen.ffi.Camera.layout();
     private static final MemorySegment ZEROS$ = Arena.global().allocate(LAYOUT);
     private static final long id$OFFSET = RecordSupport.offset(LAYOUT, "id");
@@ -102,6 +103,22 @@ public final class Camera implements NativeRecord {
         if (pointer == null || pointer.address() == 0) return null;
         long size = LAYOUT.byteSize();
         return from(pointer.byteSize() >= size ? pointer : pointer.reinterpret(size));
+    }
+
+    /**
+     * A {@link Pointer} to the struct at {@code address}, for a pointer field: nothing is read until
+     * {@code get()}. {@code null} for {@code NULL}.
+     */
+    public static Pointer<Camera> pointer(MemorySegment address) {
+        return Pointer.of(address, LAYOUT, Camera::from);
+    }
+
+    /**
+     * Copies this value into a struct allocated with {@code allocator}, and points to it: for a pointer
+     * field ({@code .origin(point.toPointer(arena))}). The memory must outlive every use C makes of it.
+     */
+    public Pointer<Camera> toPointer(SegmentAllocator allocator) {
+        return Pointer.of(toNative(allocator), LAYOUT, Camera::from);
     }
 
     /** Allocates a struct with {@code allocator} and writes this value into it. */

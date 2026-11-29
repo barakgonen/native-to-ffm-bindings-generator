@@ -23,13 +23,11 @@ import java.util.Objects;
  * with {@link SafeWrapper#runWithErrorHandler}. If the handler returns, the method returns 0, {@code false}
  * or {@code null}.
  * <p>
- * Loading this class compares every struct layout with the C++ compiler's ({@link SafeWrapper#verifyLayouts()}).
+ * The native libraries load by themselves, in the background, on the first call (the constants do not need
+ * them); that first call also compares every struct layout with the C++ compiler's
+ * ({@link SafeWrapper#verifyLayouts()}).
  */
 public final class PricingApi {
-
-    static {
-        SafeCalls.load();                   // loads the libraries, checks the struct layouts: once
-    }
 
     private PricingApi() {
     }
@@ -42,6 +40,7 @@ public final class PricingApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static double priceOf(Lidar lidar, Price price) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {

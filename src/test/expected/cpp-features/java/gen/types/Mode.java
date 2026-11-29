@@ -29,7 +29,8 @@ public enum Mode implements NativeEnum {
         return switch (value) {
             case 0 -> MODE_OFF;
             case 9 -> MODE_ON;
-            default -> throw new IllegalArgumentException("no Mode constant has the value " + value);
+            default -> throw new IllegalArgumentException("no Mode constant has the value " + value
+                    + " (a provider newer than these bindings? regenerate them from its headers)");
         };
     }
 

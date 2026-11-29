@@ -1,0 +1,1 @@
+Paint size=32 align=4 c=0 c2=4 s=8 s2=12 t=16 ts=20 loose=28

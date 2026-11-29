@@ -4,6 +4,7 @@ package gen.types;
 import gen.internal.RecordSupport;
 import gen.runtime.NativeArray;
 import gen.runtime.NativeRecord;
+import gen.runtime.Pointer;
 
 import java.lang.foreign.*;
 import java.util.List;
@@ -83,7 +84,7 @@ public final class Big implements NativeRecord {
     /** Maximum length of {@code s38} in UTF-8 bytes (one byte is kept for the terminating NUL). */
     public static final int S38_MAX_LENGTH = 7;
 
-    /** The struct's C layout (checked against the C++ compiler's when the first API class is loaded). */
+    /** The struct's C layout (checked against the C++ compiler's on the first call into the API). */
     public static final GroupLayout LAYOUT = gen.ffi.Big.layout();
     private static final MemorySegment ZEROS$ = Arena.global().allocate(LAYOUT);
     private static final long i0$OFFSET = RecordSupport.offset(LAYOUT, "i0");
@@ -178,6 +179,7 @@ public final class Big implements NativeRecord {
     private List<Integer> a5;
     private String s6;
     private Color c7;
+    private int c7$value;
     private int i8;
     private double d9;
     private long l10;
@@ -186,6 +188,7 @@ public final class Big implements NativeRecord {
     private List<Integer> a13;
     private String s14;
     private Color c15;
+    private int c15$value;
     private int i16;
     private double d17;
     private long l18;
@@ -194,6 +197,7 @@ public final class Big implements NativeRecord {
     private List<Integer> a21;
     private String s22;
     private Color c23;
+    private int c23$value;
     private int i24;
     private double d25;
     private long l26;
@@ -202,6 +206,7 @@ public final class Big implements NativeRecord {
     private List<Integer> a29;
     private String s30;
     private Color c31;
+    private int c31$value;
     private int i32;
     private double d33;
     private long l34;
@@ -210,6 +215,7 @@ public final class Big implements NativeRecord {
     private List<Integer> a37;
     private String s38;
     private Color c39;
+    private int c39$value;
 
     /**
      * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
@@ -234,6 +240,7 @@ public final class Big implements NativeRecord {
         this.a5 = RecordSupport.list(b$.a5, A5_MAX_SIZE, "a5", false, null);
         this.s6 = RecordSupport.checkString(b$.s6, S6_MAX_LENGTH, "s6");
         this.c7 = b$.c7;
+        this.c7$value = b$.c7$value;
         this.i8 = b$.i8;
         this.d9 = b$.d9;
         this.l10 = b$.l10;
@@ -242,6 +249,7 @@ public final class Big implements NativeRecord {
         this.a13 = RecordSupport.list(b$.a13, A13_MAX_SIZE, "a13", false, null);
         this.s14 = RecordSupport.checkString(b$.s14, S14_MAX_LENGTH, "s14");
         this.c15 = b$.c15;
+        this.c15$value = b$.c15$value;
         this.i16 = b$.i16;
         this.d17 = b$.d17;
         this.l18 = b$.l18;
@@ -250,6 +258,7 @@ public final class Big implements NativeRecord {
         this.a21 = RecordSupport.list(b$.a21, A21_MAX_SIZE, "a21", false, null);
         this.s22 = RecordSupport.checkString(b$.s22, S22_MAX_LENGTH, "s22");
         this.c23 = b$.c23;
+        this.c23$value = b$.c23$value;
         this.i24 = b$.i24;
         this.d25 = b$.d25;
         this.l26 = b$.l26;
@@ -258,6 +267,7 @@ public final class Big implements NativeRecord {
         this.a29 = RecordSupport.list(b$.a29, A29_MAX_SIZE, "a29", false, null);
         this.s30 = RecordSupport.checkString(b$.s30, S30_MAX_LENGTH, "s30");
         this.c31 = b$.c31;
+        this.c31$value = b$.c31$value;
     }
 
     private void init$1(Builder b$) {
@@ -269,6 +279,7 @@ public final class Big implements NativeRecord {
         this.a37 = RecordSupport.list(b$.a37, A37_MAX_SIZE, "a37", false, null);
         this.s38 = RecordSupport.checkString(b$.s38, S38_MAX_LENGTH, "s38");
         this.c39 = b$.c39;
+        this.c39$value = b$.c39$value;
     }
 
     /** {@code int i0} */
@@ -311,6 +322,15 @@ public final class Big implements NativeRecord {
         return c7;
     }
 
+    /**
+     * The C value of {@code c7}. Unlike {@code getC7()}, which is {@code null} for a value that
+     * {@link Color} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getC7Value() {
+        return c7$value;
+    }
+
     /** {@code int i8} */
     public int getI8() {
         return i8;
@@ -349,6 +369,15 @@ public final class Big implements NativeRecord {
     /** {@code Color c15} */
     public Color getC15() {
         return c15;
+    }
+
+    /**
+     * The C value of {@code c15}. Unlike {@code getC15()}, which is {@code null} for a value that
+     * {@link Color} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getC15Value() {
+        return c15$value;
     }
 
     /** {@code int i16} */
@@ -391,6 +420,15 @@ public final class Big implements NativeRecord {
         return c23;
     }
 
+    /**
+     * The C value of {@code c23}. Unlike {@code getC23()}, which is {@code null} for a value that
+     * {@link Color} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getC23Value() {
+        return c23$value;
+    }
+
     /** {@code int i24} */
     public int getI24() {
         return i24;
@@ -429,6 +467,15 @@ public final class Big implements NativeRecord {
     /** {@code Color c31} */
     public Color getC31() {
         return c31;
+    }
+
+    /**
+     * The C value of {@code c31}. Unlike {@code getC31()}, which is {@code null} for a value that
+     * {@link Color} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getC31Value() {
+        return c31$value;
     }
 
     /** {@code int i32} */
@@ -471,6 +518,15 @@ public final class Big implements NativeRecord {
         return c39;
     }
 
+    /**
+     * The C value of {@code c39}. Unlike {@code getC39()}, which is {@code null} for a value that
+     * {@link Color} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getC39Value() {
+        return c39$value;
+    }
+
     /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
     public boolean isEmpty() {
         return this == EMPTY || equals(EMPTY);
@@ -498,6 +554,7 @@ public final class Big implements NativeRecord {
         b$.a5 = this.a5;
         b$.s6 = this.s6;
         b$.c7 = this.c7;
+        b$.c7$value = this.c7$value;
         b$.i8 = this.i8;
         b$.d9 = this.d9;
         b$.l10 = this.l10;
@@ -506,6 +563,7 @@ public final class Big implements NativeRecord {
         b$.a13 = this.a13;
         b$.s14 = this.s14;
         b$.c15 = this.c15;
+        b$.c15$value = this.c15$value;
         b$.i16 = this.i16;
         b$.d17 = this.d17;
         b$.l18 = this.l18;
@@ -514,6 +572,7 @@ public final class Big implements NativeRecord {
         b$.a21 = this.a21;
         b$.s22 = this.s22;
         b$.c23 = this.c23;
+        b$.c23$value = this.c23$value;
         b$.i24 = this.i24;
         b$.d25 = this.d25;
         b$.l26 = this.l26;
@@ -522,6 +581,7 @@ public final class Big implements NativeRecord {
         b$.a29 = this.a29;
         b$.s30 = this.s30;
         b$.c31 = this.c31;
+        b$.c31$value = this.c31$value;
     }
 
     private void toBuilder$1(Builder b$) {
@@ -533,6 +593,7 @@ public final class Big implements NativeRecord {
         b$.a37 = this.a37;
         b$.s38 = this.s38;
         b$.c39 = this.c39;
+        b$.c39$value = this.c39$value;
     }
 
     private Big(MemorySegment struct, long base$) {
@@ -554,7 +615,7 @@ public final class Big implements NativeRecord {
             this.a5 = RecordSupport.listOf(a$0);
         }
         this.s6 = RecordSupport.readString(struct, base$ + s6$OFFSET, 8);
-        this.c7 = Color.ofOrNull(struct.get(c7$ELEM, base$ + c7$OFFSET));
+        this.c7 = Color.ofOrNull(this.c7$value = struct.get(c7$ELEM, base$ + c7$OFFSET));
         this.i8 = struct.get(i8$ELEM, base$ + i8$OFFSET);
         this.d9 = struct.get(d9$ELEM, base$ + d9$OFFSET);
         this.l10 = struct.get(l10$ELEM, base$ + l10$OFFSET);
@@ -568,7 +629,7 @@ public final class Big implements NativeRecord {
             this.a13 = RecordSupport.listOf(a$0);
         }
         this.s14 = RecordSupport.readString(struct, base$ + s14$OFFSET, 8);
-        this.c15 = Color.ofOrNull(struct.get(c15$ELEM, base$ + c15$OFFSET));
+        this.c15 = Color.ofOrNull(this.c15$value = struct.get(c15$ELEM, base$ + c15$OFFSET));
         this.i16 = struct.get(i16$ELEM, base$ + i16$OFFSET);
         this.d17 = struct.get(d17$ELEM, base$ + d17$OFFSET);
         this.l18 = struct.get(l18$ELEM, base$ + l18$OFFSET);
@@ -582,7 +643,7 @@ public final class Big implements NativeRecord {
             this.a21 = RecordSupport.listOf(a$0);
         }
         this.s22 = RecordSupport.readString(struct, base$ + s22$OFFSET, 8);
-        this.c23 = Color.ofOrNull(struct.get(c23$ELEM, base$ + c23$OFFSET));
+        this.c23 = Color.ofOrNull(this.c23$value = struct.get(c23$ELEM, base$ + c23$OFFSET));
         this.i24 = struct.get(i24$ELEM, base$ + i24$OFFSET);
         this.d25 = struct.get(d25$ELEM, base$ + d25$OFFSET);
         this.l26 = struct.get(l26$ELEM, base$ + l26$OFFSET);
@@ -596,7 +657,7 @@ public final class Big implements NativeRecord {
             this.a29 = RecordSupport.listOf(a$0);
         }
         this.s30 = RecordSupport.readString(struct, base$ + s30$OFFSET, 8);
-        this.c31 = Color.ofOrNull(struct.get(c31$ELEM, base$ + c31$OFFSET));
+        this.c31 = Color.ofOrNull(this.c31$value = struct.get(c31$ELEM, base$ + c31$OFFSET));
     }
 
     private void read$1(MemorySegment struct, long base$) {
@@ -613,7 +674,7 @@ public final class Big implements NativeRecord {
             this.a37 = RecordSupport.listOf(a$0);
         }
         this.s38 = RecordSupport.readString(struct, base$ + s38$OFFSET, 8);
-        this.c39 = Color.ofOrNull(struct.get(c39$ELEM, base$ + c39$OFFSET));
+        this.c39 = Color.ofOrNull(this.c39$value = struct.get(c39$ELEM, base$ + c39$OFFSET));
     }
 
     static Big read$(MemorySegment struct, long offset) {
@@ -630,6 +691,22 @@ public final class Big implements NativeRecord {
         if (pointer == null || pointer.address() == 0) return null;
         long size = LAYOUT.byteSize();
         return from(pointer.byteSize() >= size ? pointer : pointer.reinterpret(size));
+    }
+
+    /**
+     * A {@link Pointer} to the struct at {@code address}, for a pointer field: nothing is read until
+     * {@code get()}. {@code null} for {@code NULL}.
+     */
+    public static Pointer<Big> pointer(MemorySegment address) {
+        return Pointer.of(address, LAYOUT, Big::from);
+    }
+
+    /**
+     * Copies this value into a struct allocated with {@code allocator}, and points to it: for a pointer
+     * field ({@code .origin(point.toPointer(arena))}). The memory must outlive every use C makes of it.
+     */
+    public Pointer<Big> toPointer(SegmentAllocator allocator) {
+        return Pointer.of(toNative(allocator), LAYOUT, Big::from);
     }
 
     /** Allocates a struct with {@code allocator} and writes this value into it. */
@@ -922,7 +999,7 @@ public final class Big implements NativeRecord {
             }
         }
         RecordSupport.writeString(this.s6, struct, offset$ + s6$OFFSET);
-        struct.set(c7$ELEM, offset$ + c7$OFFSET, RecordSupport.enumValue(this.c7));
+        struct.set(c7$ELEM, offset$ + c7$OFFSET, this.c7$value);
         struct.set(i8$ELEM, offset$ + i8$OFFSET, this.i8);
         struct.set(d9$ELEM, offset$ + d9$OFFSET, this.d9);
         struct.set(l10$ELEM, offset$ + l10$OFFSET, this.l10);
@@ -935,7 +1012,7 @@ public final class Big implements NativeRecord {
             }
         }
         RecordSupport.writeString(this.s14, struct, offset$ + s14$OFFSET);
-        struct.set(c15$ELEM, offset$ + c15$OFFSET, RecordSupport.enumValue(this.c15));
+        struct.set(c15$ELEM, offset$ + c15$OFFSET, this.c15$value);
         struct.set(i16$ELEM, offset$ + i16$OFFSET, this.i16);
         struct.set(d17$ELEM, offset$ + d17$OFFSET, this.d17);
         struct.set(l18$ELEM, offset$ + l18$OFFSET, this.l18);
@@ -948,7 +1025,7 @@ public final class Big implements NativeRecord {
             }
         }
         RecordSupport.writeString(this.s22, struct, offset$ + s22$OFFSET);
-        struct.set(c23$ELEM, offset$ + c23$OFFSET, RecordSupport.enumValue(this.c23));
+        struct.set(c23$ELEM, offset$ + c23$OFFSET, this.c23$value);
         struct.set(i24$ELEM, offset$ + i24$OFFSET, this.i24);
         struct.set(d25$ELEM, offset$ + d25$OFFSET, this.d25);
         struct.set(l26$ELEM, offset$ + l26$OFFSET, this.l26);
@@ -961,7 +1038,7 @@ public final class Big implements NativeRecord {
             }
         }
         RecordSupport.writeString(this.s30, struct, offset$ + s30$OFFSET);
-        struct.set(c31$ELEM, offset$ + c31$OFFSET, RecordSupport.enumValue(this.c31));
+        struct.set(c31$ELEM, offset$ + c31$OFFSET, this.c31$value);
     }
 
     private void write$1(MemorySegment struct, long offset$, SegmentAllocator allocator) {
@@ -977,7 +1054,7 @@ public final class Big implements NativeRecord {
             }
         }
         RecordSupport.writeString(this.s38, struct, offset$ + s38$OFFSET);
-        struct.set(c39$ELEM, offset$ + c39$OFFSET, RecordSupport.enumValue(this.c39));
+        struct.set(c39$ELEM, offset$ + c39$OFFSET, this.c39$value);
     }
 
     @Override
@@ -997,7 +1074,7 @@ public final class Big implements NativeRecord {
         if (!java.util.Objects.equals(this.p4, that$.p4)) return false;
         if (!java.util.Objects.equals(this.a5, that$.a5)) return false;
         if (!java.util.Objects.equals(this.s6, that$.s6)) return false;
-        if (!java.util.Objects.equals(this.c7, that$.c7)) return false;
+        if (this.c7$value != that$.c7$value) return false;
         if (this.i8 != that$.i8) return false;
         if (Double.compare(this.d9, that$.d9) != 0) return false;
         if (this.l10 != that$.l10) return false;
@@ -1005,7 +1082,7 @@ public final class Big implements NativeRecord {
         if (!java.util.Objects.equals(this.p12, that$.p12)) return false;
         if (!java.util.Objects.equals(this.a13, that$.a13)) return false;
         if (!java.util.Objects.equals(this.s14, that$.s14)) return false;
-        if (!java.util.Objects.equals(this.c15, that$.c15)) return false;
+        if (this.c15$value != that$.c15$value) return false;
         if (this.i16 != that$.i16) return false;
         if (Double.compare(this.d17, that$.d17) != 0) return false;
         if (this.l18 != that$.l18) return false;
@@ -1013,7 +1090,7 @@ public final class Big implements NativeRecord {
         if (!java.util.Objects.equals(this.p20, that$.p20)) return false;
         if (!java.util.Objects.equals(this.a21, that$.a21)) return false;
         if (!java.util.Objects.equals(this.s22, that$.s22)) return false;
-        if (!java.util.Objects.equals(this.c23, that$.c23)) return false;
+        if (this.c23$value != that$.c23$value) return false;
         if (this.i24 != that$.i24) return false;
         if (Double.compare(this.d25, that$.d25) != 0) return false;
         if (this.l26 != that$.l26) return false;
@@ -1021,7 +1098,7 @@ public final class Big implements NativeRecord {
         if (!java.util.Objects.equals(this.p28, that$.p28)) return false;
         if (!java.util.Objects.equals(this.a29, that$.a29)) return false;
         if (!java.util.Objects.equals(this.s30, that$.s30)) return false;
-        if (!java.util.Objects.equals(this.c31, that$.c31)) return false;
+        if (this.c31$value != that$.c31$value) return false;
         return true;
     }
 
@@ -1033,7 +1110,7 @@ public final class Big implements NativeRecord {
         if (!java.util.Objects.equals(this.p36, that$.p36)) return false;
         if (!java.util.Objects.equals(this.a37, that$.a37)) return false;
         if (!java.util.Objects.equals(this.s38, that$.s38)) return false;
-        if (!java.util.Objects.equals(this.c39, that$.c39)) return false;
+        if (this.c39$value != that$.c39$value) return false;
         return true;
     }
 
@@ -1053,7 +1130,7 @@ public final class Big implements NativeRecord {
         h = 31 * h + java.util.Objects.hashCode(this.p4);
         h = 31 * h + java.util.Objects.hashCode(this.a5);
         h = 31 * h + java.util.Objects.hashCode(this.s6);
-        h = 31 * h + java.util.Objects.hashCode(this.c7);
+        h = 31 * h + Integer.hashCode(this.c7$value);
         h = 31 * h + Integer.hashCode(this.i8);
         h = 31 * h + Double.hashCode(this.d9);
         h = 31 * h + Long.hashCode(this.l10);
@@ -1061,7 +1138,7 @@ public final class Big implements NativeRecord {
         h = 31 * h + java.util.Objects.hashCode(this.p12);
         h = 31 * h + java.util.Objects.hashCode(this.a13);
         h = 31 * h + java.util.Objects.hashCode(this.s14);
-        h = 31 * h + java.util.Objects.hashCode(this.c15);
+        h = 31 * h + Integer.hashCode(this.c15$value);
         h = 31 * h + Integer.hashCode(this.i16);
         h = 31 * h + Double.hashCode(this.d17);
         h = 31 * h + Long.hashCode(this.l18);
@@ -1069,7 +1146,7 @@ public final class Big implements NativeRecord {
         h = 31 * h + java.util.Objects.hashCode(this.p20);
         h = 31 * h + java.util.Objects.hashCode(this.a21);
         h = 31 * h + java.util.Objects.hashCode(this.s22);
-        h = 31 * h + java.util.Objects.hashCode(this.c23);
+        h = 31 * h + Integer.hashCode(this.c23$value);
         h = 31 * h + Integer.hashCode(this.i24);
         h = 31 * h + Double.hashCode(this.d25);
         h = 31 * h + Long.hashCode(this.l26);
@@ -1077,7 +1154,7 @@ public final class Big implements NativeRecord {
         h = 31 * h + java.util.Objects.hashCode(this.p28);
         h = 31 * h + java.util.Objects.hashCode(this.a29);
         h = 31 * h + java.util.Objects.hashCode(this.s30);
-        h = 31 * h + java.util.Objects.hashCode(this.c31);
+        h = 31 * h + Integer.hashCode(this.c31$value);
         return h;
     }
 
@@ -1089,7 +1166,7 @@ public final class Big implements NativeRecord {
         h = 31 * h + java.util.Objects.hashCode(this.p36);
         h = 31 * h + java.util.Objects.hashCode(this.a37);
         h = 31 * h + java.util.Objects.hashCode(this.s38);
-        h = 31 * h + java.util.Objects.hashCode(this.c39);
+        h = 31 * h + Integer.hashCode(this.c39$value);
         return h;
     }
 
@@ -1109,7 +1186,7 @@ public final class Big implements NativeRecord {
         sb.append(", p4=").append(this.p4);
         sb.append(", a5=").append(this.a5);
         sb.append(", s6=").append(this.s6);
-        sb.append(", c7=").append(this.c7);
+        sb.append(", c7=").append(this.c7 != null || this.c7$value == 0 ? String.valueOf(this.c7) : String.valueOf(this.c7$value));
         sb.append(", i8=").append(this.i8);
         sb.append(", d9=").append(this.d9);
         sb.append(", l10=").append(this.l10);
@@ -1117,7 +1194,7 @@ public final class Big implements NativeRecord {
         sb.append(", p12=").append(this.p12);
         sb.append(", a13=").append(this.a13);
         sb.append(", s14=").append(this.s14);
-        sb.append(", c15=").append(this.c15);
+        sb.append(", c15=").append(this.c15 != null || this.c15$value == 0 ? String.valueOf(this.c15) : String.valueOf(this.c15$value));
         sb.append(", i16=").append(this.i16);
         sb.append(", d17=").append(this.d17);
         sb.append(", l18=").append(this.l18);
@@ -1125,7 +1202,7 @@ public final class Big implements NativeRecord {
         sb.append(", p20=").append(this.p20);
         sb.append(", a21=").append(this.a21);
         sb.append(", s22=").append(this.s22);
-        sb.append(", c23=").append(this.c23);
+        sb.append(", c23=").append(this.c23 != null || this.c23$value == 0 ? String.valueOf(this.c23) : String.valueOf(this.c23$value));
         sb.append(", i24=").append(this.i24);
         sb.append(", d25=").append(this.d25);
         sb.append(", l26=").append(this.l26);
@@ -1133,7 +1210,7 @@ public final class Big implements NativeRecord {
         sb.append(", p28=").append(this.p28);
         sb.append(", a29=").append(this.a29);
         sb.append(", s30=").append(this.s30);
-        sb.append(", c31=").append(this.c31);
+        sb.append(", c31=").append(this.c31 != null || this.c31$value == 0 ? String.valueOf(this.c31) : String.valueOf(this.c31$value));
     }
 
     private void toString$1(StringBuilder sb) {
@@ -1144,7 +1221,7 @@ public final class Big implements NativeRecord {
         sb.append(", p36=").append(this.p36);
         sb.append(", a37=").append(this.a37);
         sb.append(", s38=").append(this.s38);
-        sb.append(", c39=").append(this.c39);
+        sb.append(", c39=").append(this.c39 != null || this.c39$value == 0 ? String.valueOf(this.c39) : String.valueOf(this.c39$value));
     }
 
     /** Builder for {@link Big}; fields that are not set are zero, empty or {@code null}. */
@@ -1158,6 +1235,7 @@ public final class Big implements NativeRecord {
         private List<Integer> a5;
         private String s6;
         private Color c7;
+        private int c7$value;
         private int i8;
         private double d9;
         private long l10;
@@ -1166,6 +1244,7 @@ public final class Big implements NativeRecord {
         private List<Integer> a13;
         private String s14;
         private Color c15;
+        private int c15$value;
         private int i16;
         private double d17;
         private long l18;
@@ -1174,6 +1253,7 @@ public final class Big implements NativeRecord {
         private List<Integer> a21;
         private String s22;
         private Color c23;
+        private int c23$value;
         private int i24;
         private double d25;
         private long l26;
@@ -1182,6 +1262,7 @@ public final class Big implements NativeRecord {
         private List<Integer> a29;
         private String s30;
         private Color c31;
+        private int c31$value;
         private int i32;
         private double d33;
         private long l34;
@@ -1190,6 +1271,7 @@ public final class Big implements NativeRecord {
         private List<Integer> a37;
         private String s38;
         private Color c39;
+        private int c39$value;
 
         private Builder() {
         }
@@ -1239,6 +1321,14 @@ public final class Big implements NativeRecord {
         /** {@code Color c7} */
         public Builder c7(Color c7) {
             this.c7 = c7;
+            this.c7$value = c7 == null ? 0 : c7.value();
+            return this;
+        }
+
+        /** Sets {@code Color c7} by its C value, which may be one that {@link Color} has no constant for. */
+        public Builder c7Value(int value) {
+            this.c7 = Color.ofOrNull(value);
+            this.c7$value = value;
             return this;
         }
 
@@ -1287,6 +1377,14 @@ public final class Big implements NativeRecord {
         /** {@code Color c15} */
         public Builder c15(Color c15) {
             this.c15 = c15;
+            this.c15$value = c15 == null ? 0 : c15.value();
+            return this;
+        }
+
+        /** Sets {@code Color c15} by its C value, which may be one that {@link Color} has no constant for. */
+        public Builder c15Value(int value) {
+            this.c15 = Color.ofOrNull(value);
+            this.c15$value = value;
             return this;
         }
 
@@ -1335,6 +1433,14 @@ public final class Big implements NativeRecord {
         /** {@code Color c23} */
         public Builder c23(Color c23) {
             this.c23 = c23;
+            this.c23$value = c23 == null ? 0 : c23.value();
+            return this;
+        }
+
+        /** Sets {@code Color c23} by its C value, which may be one that {@link Color} has no constant for. */
+        public Builder c23Value(int value) {
+            this.c23 = Color.ofOrNull(value);
+            this.c23$value = value;
             return this;
         }
 
@@ -1383,6 +1489,14 @@ public final class Big implements NativeRecord {
         /** {@code Color c31} */
         public Builder c31(Color c31) {
             this.c31 = c31;
+            this.c31$value = c31 == null ? 0 : c31.value();
+            return this;
+        }
+
+        /** Sets {@code Color c31} by its C value, which may be one that {@link Color} has no constant for. */
+        public Builder c31Value(int value) {
+            this.c31 = Color.ofOrNull(value);
+            this.c31$value = value;
             return this;
         }
 
@@ -1431,6 +1545,14 @@ public final class Big implements NativeRecord {
         /** {@code Color c39} */
         public Builder c39(Color c39) {
             this.c39 = c39;
+            this.c39$value = c39 == null ? 0 : c39.value();
+            return this;
+        }
+
+        /** Sets {@code Color c39} by its C value, which may be one that {@link Color} has no constant for. */
+        public Builder c39Value(int value) {
+            this.c39 = Color.ofOrNull(value);
+            this.c39$value = value;
             return this;
         }
 

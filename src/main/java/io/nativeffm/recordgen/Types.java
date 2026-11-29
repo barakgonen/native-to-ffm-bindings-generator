@@ -9,8 +9,9 @@ import java.util.*;
  * <pre>
  *   int, double, ...          primitive            enum E                 E (a Java enum)
  *   char[N]                   String               T[N], T[N][M]          List&lt;T&gt;, List&lt;List&lt;T&gt;&gt;
- *   struct S                  S                    struct S *             S (null for NULL; a cycle: MemorySegment)
+ *   struct S                  S                    struct S *             Pointer&lt;S&gt; (null for NULL; read when asked)
  *   anonymous struct          nested class         union, other pointers  MemorySegment
+ *   opaque type X *           X (a handle)
  * </pre>
  */
 final class Types {
@@ -38,13 +39,12 @@ final class Types {
 
     record Field(String cName, String javaName, String decl, JType type) {}
 
-    sealed interface JType permits Prim, EnumT, ByValue, Ptr, RawPtr, Bytes, Str, Arr {}
+    sealed interface JType permits Prim, EnumT, ByValue, Ptr, RawPtr, Bytes, Str, Arr, Handle {}
     record Prim(ValueLayout layout) implements JType {}
     record EnumT(EnumInfo info) implements JType {}
     record ByValue(StructInfo target) implements JType {}
-    static final class Ptr implements JType {                    // pointer to a struct
+    static final class Ptr implements JType {                    // pointer to a struct: Pointer<S>
         final StructInfo target;
-        boolean raw;                                              // true -> kept as MemorySegment (cycle)
         Ptr(StructInfo target) {
             this.target = target;
         }
@@ -53,6 +53,37 @@ final class Types {
     record Bytes() implements JType {}                            // union: raw copy
     record Str(long size) implements JType {}                     // char[size]
     record Arr(int size, JType elem) implements JType {}
+    record Handle(HandleInfo info) implements JType {}            // pointer to an opaque type
+
+    /** A type C sees only through pointers: Java gets a handle class (its address, typed). */
+    static final class HandleInfo {
+        String cName, javaName, reason;
+    }
+
+    /**
+     * A callback: a function pointer type Java implements as a functional interface. One per typedef (in .types,
+     * shared by every function that takes it), or one per parameter declared in place (nested in its API class).
+     * owner: that API class, or null; helper: its stub method in .internal.Callbacks; fnPtr: jextract's class for
+     * it; cDecl: the C declaration, for javadoc.
+     */
+    static final class CallbackInfo {
+        String javaName, owner, helper, cDecl;
+        Jextract.FnPtr fnPtr;
+        final List<CbParam> params = new ArrayList<>();
+        CbResult result;                                          // null: void
+        final Set<StructInfo> structs = new LinkedHashSet<>();
+        final Set<EnumInfo> enums = new LinkedHashSet<>();
+
+        String ref() {
+            return owner == null ? javaName : owner + "." + javaName;
+        }
+    }
+
+    /** A callback parameter: its Java type, and the expression that makes it from jextract's argument (%s). */
+    record CbParam(String javaName, String javaType, String fromC, String cDecl, String note) {}
+
+    /** A callback result: its Java type, the expression that makes jextract's result of it (%s), and C's zero. */
+    record CbResult(String javaType, String toC, String zero) {}
 
     static final class EnumInfo {
         String cName, javaName;
@@ -62,6 +93,9 @@ final class Types {
     final Map<String, StructInfo> byName = new HashMap<>();       // jextract class + typedef alias names
     final List<StructInfo> all = new ArrayList<>();
     final Map<String, EnumInfo> enums = new LinkedHashMap<>();    // by every name of the enum
+    final Map<String, HandleInfo> handles = new LinkedHashMap<>(); // by C name
+    final Map<String, CallbackInfo> callbacks = new LinkedHashMap<>(); // the typedef'd ones, by typedef name
+    final List<CallbackInfo> allCallbacks = new ArrayList<>();
     private final List<String> warnings;
 
     Types(List<String> warnings) {
@@ -94,6 +128,16 @@ final class Types {
         }
         byName.put(className, s);
         all.add(s);
+    }
+
+    /** An opaque type: a handle class named after it. */
+    void addHandle(String cName, String reason) {
+        if (handles.containsKey(cName) || byName.containsKey(cName)) return;
+        HandleInfo h = new HandleInfo();
+        h.cName = cName;
+        h.javaName = typeName(cName);
+        h.reason = reason;
+        handles.put(cName, h);
     }
 
     /** typedef struct config_s {...} config_t: jextract's class config_t extends config_s. */
@@ -174,6 +218,7 @@ final class Types {
                 if (type.ptr() == 1 && f.anon() == null && !type.fn()) {
                     StructInfo target = byName.get(type.name());
                     if (target != null && !target.union) return new Ptr(target);
+                    if (handles.containsKey(type.name())) return new Handle(handles.get(type.name()));
                 }
                 return new RawPtr();
             }
@@ -218,37 +263,16 @@ final class Types {
     }
 
     /** Pointers whose target can reach back to the owner would recurse forever on cyclic data: keep them raw. */
-    void markCyclicPointers() {
-        for (StructInfo s : all) {
-            for (Field f : s.fields) {
-                for (JType t : leaves(f.type())) {
-                    if (t instanceof Ptr p && reaches(p.target, s, new HashSet<>())) {
-                        p.raw = true;
-                        warnings.add(where(s) + "." + f.javaName() + ": pointer to " + p.target.recordName
-                                + " closes a cycle, kept as MemorySegment (use " + p.target.recordName + ".fromPointer)");
-                    }
-                }
-            }
-        }
-    }
-
-    private boolean reaches(StructInfo from, StructInfo goal, Set<StructInfo> seen) {
-        if (from == goal) return true;
-        if (!seen.add(from)) return false;
-        for (StructInfo next : edges(from, true)) if (reaches(next, goal, seen)) return true;
-        return false;
-    }
-
     static List<JType> leaves(JType t) {
         return t instanceof Arr a ? leaves(a.elem()) : List.of(t);
     }
 
-    private static List<StructInfo> edges(StructInfo s, boolean includeRawPointers) {
+    private static List<StructInfo> edges(StructInfo s) {
         List<StructInfo> r = new ArrayList<>();
         for (Field f : s.fields) {
             for (JType t : leaves(f.type())) {
                 if (t instanceof ByValue b) r.add(b.target());
-                if (t instanceof Ptr p && (includeRawPointers || !p.raw)) r.add(p.target);
+                if (t instanceof Ptr p) r.add(p.target);
             }
         }
         return r;
@@ -265,7 +289,7 @@ final class Types {
             StructInfo t = s;
             while (t.parent != null) t = t.parent;
             top.add(t);
-            todo.addAll(edges(s, false));
+            todo.addAll(edges(s));
             todo.addAll(s.nested);
         }
         return top;

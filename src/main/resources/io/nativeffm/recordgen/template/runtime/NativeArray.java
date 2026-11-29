@@ -59,10 +59,7 @@ public final class NativeArray<T extends NativeRecord> implements Iterable<T> {
         return reader.read(segment, offsetOf(index));
     }
 
-    /**
-     * Writes {@code value} into element {@code index} ({@code null} writes zeros). What its pointer fields
-     * point to is allocated in this array's arena, so it lives as long as the array.
-     */
+    /** Writes {@code value} into element {@code index} ({@code null} writes zeros; pointer fields as addresses). */
     public void set(int index, T value) {
         long offset = offsetOf(index);
         if (value == null) {
@@ -127,8 +124,8 @@ public final class NativeArray<T extends NativeRecord> implements Iterable<T> {
     }
 
     /**
-     * An allocator for memory that lives as long as this array: what the structs stored in it point to. (The
-     * generated API uses it for pointer fields of structs passed together with the array.)
+     * An allocator for memory that lives as long as this array, for what the structs stored in it point to:
+     * {@code cameras.set(0, camera.toBuilder().origin(point.toPointer(cameras.allocator())).build())}.
      */
     public SegmentAllocator allocator() {
         return pointees;

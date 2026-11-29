@@ -4,6 +4,7 @@ package gen.types;
 import gen.internal.RecordSupport;
 import gen.runtime.NativeArray;
 import gen.runtime.NativeRecord;
+import gen.runtime.Pointer;
 
 import java.lang.foreign.*;
 import java.util.List;
@@ -32,7 +33,7 @@ public final class Paint implements NativeRecord {
     /** Maximum number of elements in {@code ts}. */
     public static final int TS_MAX_SIZE = 2;
 
-    /** The struct's C layout (checked against the C++ compiler's when the first API class is loaded). */
+    /** The struct's C layout (checked against the C++ compiler's on the first call into the API). */
     public static final GroupLayout LAYOUT = gen.ffi.Paint.layout();
     private static final MemorySegment ZEROS$ = Arena.global().allocate(LAYOUT);
     private static final long c$OFFSET = RecordSupport.offset(LAYOUT, "c");
@@ -58,10 +59,15 @@ public final class Paint implements NativeRecord {
     public static final Paint EMPTY = new Paint();
 
     private final Color c;
+    private final int c$value;
     private final Color c2;
+    private final int c2$value;
     private final Shade s;
+    private final int s$value;
     private final Shade s2;
+    private final int s2$value;
     private final Toggle t;
+    private final int t$value;
     private final List<Toggle> ts;
     private final int loose;
 
@@ -76,10 +82,15 @@ public final class Paint implements NativeRecord {
 
     private Paint(Builder b$) {
         this.c = b$.c;
+        this.c$value = b$.c$value;
         this.c2 = b$.c2;
+        this.c2$value = b$.c2$value;
         this.s = b$.s;
+        this.s$value = b$.s$value;
         this.s2 = b$.s2;
+        this.s2$value = b$.s2$value;
         this.t = b$.t;
+        this.t$value = b$.t$value;
         this.ts = RecordSupport.list(b$.ts, TS_MAX_SIZE, "ts", true, null);
         this.loose = b$.loose;
     }
@@ -89,9 +100,27 @@ public final class Paint implements NativeRecord {
         return c;
     }
 
+    /**
+     * The C value of {@code c}. Unlike {@code getC()}, which is {@code null} for a value that
+     * {@link Color} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getCValue() {
+        return c$value;
+    }
+
     /** {@code enum color_e c2} */
     public Color getC2() {
         return c2;
+    }
+
+    /**
+     * The C value of {@code c2}. Unlike {@code getC2()}, which is {@code null} for a value that
+     * {@link Color} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getC2Value() {
+        return c2$value;
     }
 
     /** {@code Shade s} */
@@ -99,14 +128,41 @@ public final class Paint implements NativeRecord {
         return s;
     }
 
+    /**
+     * The C value of {@code s}. Unlike {@code getS()}, which is {@code null} for a value that
+     * {@link Shade} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getSValue() {
+        return s$value;
+    }
+
     /** {@code enum shade_e s2} */
     public Shade getS2() {
         return s2;
     }
 
+    /**
+     * The C value of {@code s2}. Unlike {@code getS2()}, which is {@code null} for a value that
+     * {@link Shade} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getS2Value() {
+        return s2$value;
+    }
+
     /** {@code Toggle t} */
     public Toggle getT() {
         return t;
+    }
+
+    /**
+     * The C value of {@code t}. Unlike {@code getT()}, which is {@code null} for a value that
+     * {@link Toggle} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getTValue() {
+        return t$value;
     }
 
     /** {@code Toggle ts[2]} (at most 2 elements) */
@@ -133,21 +189,26 @@ public final class Paint implements NativeRecord {
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.c = this.c;
+        b$.c$value = this.c$value;
         b$.c2 = this.c2;
+        b$.c2$value = this.c2$value;
         b$.s = this.s;
+        b$.s$value = this.s$value;
         b$.s2 = this.s2;
+        b$.s2$value = this.s2$value;
         b$.t = this.t;
+        b$.t$value = this.t$value;
         b$.ts = this.ts;
         b$.loose = this.loose;
         return b$;
     }
 
     private Paint(MemorySegment struct, long base$) {
-        this.c = Color.ofOrNull(struct.get(c$ELEM, base$ + c$OFFSET));
-        this.c2 = Color.ofOrNull(struct.get(c2$ELEM, base$ + c2$OFFSET));
-        this.s = Shade.ofOrNull(struct.get(s$ELEM, base$ + s$OFFSET));
-        this.s2 = Shade.ofOrNull(struct.get(s2$ELEM, base$ + s2$OFFSET));
-        this.t = Toggle.ofOrNull(struct.get(t$ELEM, base$ + t$OFFSET));
+        this.c = Color.ofOrNull(this.c$value = struct.get(c$ELEM, base$ + c$OFFSET));
+        this.c2 = Color.ofOrNull(this.c2$value = struct.get(c2$ELEM, base$ + c2$OFFSET));
+        this.s = Shade.ofOrNull(this.s$value = struct.get(s$ELEM, base$ + s$OFFSET));
+        this.s2 = Shade.ofOrNull(this.s2$value = struct.get(s2$ELEM, base$ + s2$OFFSET));
+        this.t = Toggle.ofOrNull(this.t$value = struct.get(t$ELEM, base$ + t$OFFSET));
         {
             Object[] a$0 = new Object[2];
             for (int i$0 = 0; i$0 < 2; i$0++) {
@@ -172,6 +233,22 @@ public final class Paint implements NativeRecord {
         if (pointer == null || pointer.address() == 0) return null;
         long size = LAYOUT.byteSize();
         return from(pointer.byteSize() >= size ? pointer : pointer.reinterpret(size));
+    }
+
+    /**
+     * A {@link Pointer} to the struct at {@code address}, for a pointer field: nothing is read until
+     * {@code get()}. {@code null} for {@code NULL}.
+     */
+    public static Pointer<Paint> pointer(MemorySegment address) {
+        return Pointer.of(address, LAYOUT, Paint::from);
+    }
+
+    /**
+     * Copies this value into a struct allocated with {@code allocator}, and points to it: for a pointer
+     * field ({@code .origin(point.toPointer(arena))}). The memory must outlive every use C makes of it.
+     */
+    public Pointer<Paint> toPointer(SegmentAllocator allocator) {
+        return Pointer.of(toNative(allocator), LAYOUT, Paint::from);
     }
 
     /** Allocates a struct with {@code allocator} and writes this value into it. */
@@ -257,11 +334,11 @@ public final class Paint implements NativeRecord {
     @Override
     public void writeTo(MemorySegment struct, long offset$, SegmentAllocator allocator) {
         struct.asSlice(offset$, LAYOUT.byteSize()).fill((byte) 0);
-        struct.set(c$ELEM, offset$ + c$OFFSET, RecordSupport.enumValue(this.c));
-        struct.set(c2$ELEM, offset$ + c2$OFFSET, RecordSupport.enumValue(this.c2));
-        struct.set(s$ELEM, offset$ + s$OFFSET, RecordSupport.enumValue(this.s));
-        struct.set(s2$ELEM, offset$ + s2$OFFSET, RecordSupport.enumValue(this.s2));
-        struct.set(t$ELEM, offset$ + t$OFFSET, RecordSupport.enumValue(this.t));
+        struct.set(c$ELEM, offset$ + c$OFFSET, this.c$value);
+        struct.set(c2$ELEM, offset$ + c2$OFFSET, this.c2$value);
+        struct.set(s$ELEM, offset$ + s$OFFSET, this.s$value);
+        struct.set(s2$ELEM, offset$ + s2$OFFSET, this.s2$value);
+        struct.set(t$ELEM, offset$ + t$OFFSET, this.t$value);
         {
             var l$0 = this.ts;
             for (int i$0 = 0; i$0 < l$0.size(); i$0++) {
@@ -275,11 +352,11 @@ public final class Paint implements NativeRecord {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof Paint that$)) return false;
-        if (!java.util.Objects.equals(this.c, that$.c)) return false;
-        if (!java.util.Objects.equals(this.c2, that$.c2)) return false;
-        if (!java.util.Objects.equals(this.s, that$.s)) return false;
-        if (!java.util.Objects.equals(this.s2, that$.s2)) return false;
-        if (!java.util.Objects.equals(this.t, that$.t)) return false;
+        if (this.c$value != that$.c$value) return false;
+        if (this.c2$value != that$.c2$value) return false;
+        if (this.s$value != that$.s$value) return false;
+        if (this.s2$value != that$.s2$value) return false;
+        if (this.t$value != that$.t$value) return false;
         if (!java.util.Objects.equals(this.ts, that$.ts)) return false;
         if (this.loose != that$.loose) return false;
         return true;
@@ -288,11 +365,11 @@ public final class Paint implements NativeRecord {
     @Override
     public int hashCode() {
         int h = 0;
-        h = 31 * h + java.util.Objects.hashCode(this.c);
-        h = 31 * h + java.util.Objects.hashCode(this.c2);
-        h = 31 * h + java.util.Objects.hashCode(this.s);
-        h = 31 * h + java.util.Objects.hashCode(this.s2);
-        h = 31 * h + java.util.Objects.hashCode(this.t);
+        h = 31 * h + Integer.hashCode(this.c$value);
+        h = 31 * h + Integer.hashCode(this.c2$value);
+        h = 31 * h + Integer.hashCode(this.s$value);
+        h = 31 * h + Integer.hashCode(this.s2$value);
+        h = 31 * h + Integer.hashCode(this.t$value);
         h = 31 * h + java.util.Objects.hashCode(this.ts);
         h = 31 * h + Integer.hashCode(this.loose);
         return h;
@@ -301,11 +378,11 @@ public final class Paint implements NativeRecord {
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder("Paint[");
-        sb.append("c=").append(this.c);
-        sb.append(", c2=").append(this.c2);
-        sb.append(", s=").append(this.s);
-        sb.append(", s2=").append(this.s2);
-        sb.append(", t=").append(this.t);
+        sb.append("c=").append(this.c != null || this.c$value == 0 ? String.valueOf(this.c) : String.valueOf(this.c$value));
+        sb.append(", c2=").append(this.c2 != null || this.c2$value == 0 ? String.valueOf(this.c2) : String.valueOf(this.c2$value));
+        sb.append(", s=").append(this.s != null || this.s$value == 0 ? String.valueOf(this.s) : String.valueOf(this.s$value));
+        sb.append(", s2=").append(this.s2 != null || this.s2$value == 0 ? String.valueOf(this.s2) : String.valueOf(this.s2$value));
+        sb.append(", t=").append(this.t != null || this.t$value == 0 ? String.valueOf(this.t) : String.valueOf(this.t$value));
         sb.append(", ts=").append(this.ts);
         sb.append(", loose=").append(this.loose);
         return sb.append(']').toString();
@@ -315,10 +392,15 @@ public final class Paint implements NativeRecord {
     public static final class Builder {
 
         private Color c;
+        private int c$value;
         private Color c2;
+        private int c2$value;
         private Shade s;
+        private int s$value;
         private Shade s2;
+        private int s2$value;
         private Toggle t;
+        private int t$value;
         private List<Toggle> ts;
         private int loose;
 
@@ -328,30 +410,70 @@ public final class Paint implements NativeRecord {
         /** {@code Color c} */
         public Builder c(Color c) {
             this.c = c;
+            this.c$value = c == null ? 0 : c.value();
+            return this;
+        }
+
+        /** Sets {@code Color c} by its C value, which may be one that {@link Color} has no constant for. */
+        public Builder cValue(int value) {
+            this.c = Color.ofOrNull(value);
+            this.c$value = value;
             return this;
         }
 
         /** {@code enum color_e c2} */
         public Builder c2(Color c2) {
             this.c2 = c2;
+            this.c2$value = c2 == null ? 0 : c2.value();
+            return this;
+        }
+
+        /** Sets {@code enum color_e c2} by its C value, which may be one that {@link Color} has no constant for. */
+        public Builder c2Value(int value) {
+            this.c2 = Color.ofOrNull(value);
+            this.c2$value = value;
             return this;
         }
 
         /** {@code Shade s} */
         public Builder s(Shade s) {
             this.s = s;
+            this.s$value = s == null ? 0 : s.value();
+            return this;
+        }
+
+        /** Sets {@code Shade s} by its C value, which may be one that {@link Shade} has no constant for. */
+        public Builder sValue(int value) {
+            this.s = Shade.ofOrNull(value);
+            this.s$value = value;
             return this;
         }
 
         /** {@code enum shade_e s2} */
         public Builder s2(Shade s2) {
             this.s2 = s2;
+            this.s2$value = s2 == null ? 0 : s2.value();
+            return this;
+        }
+
+        /** Sets {@code enum shade_e s2} by its C value, which may be one that {@link Shade} has no constant for. */
+        public Builder s2Value(int value) {
+            this.s2 = Shade.ofOrNull(value);
+            this.s2$value = value;
             return this;
         }
 
         /** {@code Toggle t} */
         public Builder t(Toggle t) {
             this.t = t;
+            this.t$value = t == null ? 0 : t.value();
+            return this;
+        }
+
+        /** Sets {@code Toggle t} by its C value, which may be one that {@link Toggle} has no constant for. */
+        public Builder tValue(int value) {
+            this.t = Toggle.ofOrNull(value);
+            this.t$value = value;
             return this;
         }
 

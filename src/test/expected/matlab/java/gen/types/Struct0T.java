@@ -4,6 +4,7 @@ package gen.types;
 import gen.internal.RecordSupport;
 import gen.runtime.NativeArray;
 import gen.runtime.NativeRecord;
+import gen.runtime.Pointer;
 
 import java.lang.foreign.*;
 import java.util.List;
@@ -33,7 +34,7 @@ public final class Struct0T implements NativeRecord {
     /** Maximum length of {@code name} in UTF-8 bytes (one byte is kept for the terminating NUL). */
     public static final int NAME_MAX_LENGTH = 15;
 
-    /** The struct's C layout (checked against the C++ compiler's when the first API class is loaded). */
+    /** The struct's C layout (checked against the C++ compiler's on the first call into the API). */
     public static final GroupLayout LAYOUT = gen.ffi.struct0_T.layout();
     private static final MemorySegment ZEROS$ = Arena.global().allocate(LAYOUT);
     private static final long id$OFFSET = RecordSupport.offset(LAYOUT, "id");
@@ -57,6 +58,7 @@ public final class Struct0T implements NativeRecord {
 
     private final int id;
     private final SensorKind kind;
+    private final int kind$value;
     private final double weight;
     private final List<Double> position;
     private final boolean calibrated;
@@ -74,6 +76,7 @@ public final class Struct0T implements NativeRecord {
     private Struct0T(Builder b$) {
         this.id = b$.id;
         this.kind = b$.kind;
+        this.kind$value = b$.kind$value;
         this.weight = b$.weight;
         this.position = RecordSupport.list(b$.position, POSITION_MAX_SIZE, "position", false, null);
         this.calibrated = b$.calibrated;
@@ -88,6 +91,15 @@ public final class Struct0T implements NativeRecord {
     /** {@code SensorKind kind} */
     public SensorKind getKind() {
         return kind;
+    }
+
+    /**
+     * The C value of {@code kind}. Unlike {@code getKind()}, which is {@code null} for a value that
+     * {@link SensorKind} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getKindValue() {
+        return kind$value;
     }
 
     /** {@code real_T weight} */
@@ -125,6 +137,7 @@ public final class Struct0T implements NativeRecord {
         Builder b$ = new Builder();
         b$.id = this.id;
         b$.kind = this.kind;
+        b$.kind$value = this.kind$value;
         b$.weight = this.weight;
         b$.position = this.position;
         b$.calibrated = this.calibrated;
@@ -134,7 +147,7 @@ public final class Struct0T implements NativeRecord {
 
     private Struct0T(MemorySegment struct, long base$) {
         this.id = struct.get(id$ELEM, base$ + id$OFFSET);
-        this.kind = SensorKind.ofOrNull(struct.get(kind$ELEM, base$ + kind$OFFSET));
+        this.kind = SensorKind.ofOrNull(this.kind$value = struct.get(kind$ELEM, base$ + kind$OFFSET));
         this.weight = struct.get(weight$ELEM, base$ + weight$OFFSET);
         {
             Object[] a$0 = new Object[2];
@@ -161,6 +174,22 @@ public final class Struct0T implements NativeRecord {
         if (pointer == null || pointer.address() == 0) return null;
         long size = LAYOUT.byteSize();
         return from(pointer.byteSize() >= size ? pointer : pointer.reinterpret(size));
+    }
+
+    /**
+     * A {@link Pointer} to the struct at {@code address}, for a pointer field: nothing is read until
+     * {@code get()}. {@code null} for {@code NULL}.
+     */
+    public static Pointer<Struct0T> pointer(MemorySegment address) {
+        return Pointer.of(address, LAYOUT, Struct0T::from);
+    }
+
+    /**
+     * Copies this value into a struct allocated with {@code allocator}, and points to it: for a pointer
+     * field ({@code .origin(point.toPointer(arena))}). The memory must outlive every use C makes of it.
+     */
+    public Pointer<Struct0T> toPointer(SegmentAllocator allocator) {
+        return Pointer.of(toNative(allocator), LAYOUT, Struct0T::from);
     }
 
     /** Allocates a struct with {@code allocator} and writes this value into it. */
@@ -227,7 +256,7 @@ public final class Struct0T implements NativeRecord {
     public void writeTo(MemorySegment struct, long offset$, SegmentAllocator allocator) {
         struct.asSlice(offset$, LAYOUT.byteSize()).fill((byte) 0);
         struct.set(id$ELEM, offset$ + id$OFFSET, this.id);
-        struct.set(kind$ELEM, offset$ + kind$OFFSET, RecordSupport.enumValue(this.kind));
+        struct.set(kind$ELEM, offset$ + kind$OFFSET, this.kind$value);
         struct.set(weight$ELEM, offset$ + weight$OFFSET, this.weight);
         {
             var l$0 = this.position;
@@ -244,7 +273,7 @@ public final class Struct0T implements NativeRecord {
         if (this == o) return true;
         if (!(o instanceof Struct0T that$)) return false;
         if (this.id != that$.id) return false;
-        if (!java.util.Objects.equals(this.kind, that$.kind)) return false;
+        if (this.kind$value != that$.kind$value) return false;
         if (Double.compare(this.weight, that$.weight) != 0) return false;
         if (!java.util.Objects.equals(this.position, that$.position)) return false;
         if (this.calibrated != that$.calibrated) return false;
@@ -256,7 +285,7 @@ public final class Struct0T implements NativeRecord {
     public int hashCode() {
         int h = 0;
         h = 31 * h + Integer.hashCode(this.id);
-        h = 31 * h + java.util.Objects.hashCode(this.kind);
+        h = 31 * h + Integer.hashCode(this.kind$value);
         h = 31 * h + Double.hashCode(this.weight);
         h = 31 * h + java.util.Objects.hashCode(this.position);
         h = 31 * h + Boolean.hashCode(this.calibrated);
@@ -268,7 +297,7 @@ public final class Struct0T implements NativeRecord {
     public String toString() {
         StringBuilder sb = new StringBuilder("Struct0T[");
         sb.append("id=").append(this.id);
-        sb.append(", kind=").append(this.kind);
+        sb.append(", kind=").append(this.kind != null || this.kind$value == 0 ? String.valueOf(this.kind) : String.valueOf(this.kind$value));
         sb.append(", weight=").append(this.weight);
         sb.append(", position=").append(this.position);
         sb.append(", calibrated=").append(this.calibrated);
@@ -281,6 +310,7 @@ public final class Struct0T implements NativeRecord {
 
         private int id;
         private SensorKind kind;
+        private int kind$value;
         private double weight;
         private List<Double> position;
         private boolean calibrated;
@@ -298,6 +328,14 @@ public final class Struct0T implements NativeRecord {
         /** {@code SensorKind kind} */
         public Builder kind(SensorKind kind) {
             this.kind = kind;
+            this.kind$value = kind == null ? 0 : kind.value();
+            return this;
+        }
+
+        /** Sets {@code SensorKind kind} by its C value, which may be one that {@link SensorKind} has no constant for. */
+        public Builder kindValue(int value) {
+            this.kind = SensorKind.ofOrNull(value);
+            this.kind$value = value;
             return this;
         }
 

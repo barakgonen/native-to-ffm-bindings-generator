@@ -20,6 +20,8 @@ import java.util.stream.Stream;
  *   include/&lt;name&gt;_safe.h    the safe wrapper API: int safe_F(&lt;F's parameters&gt;, R *result) for every function F,
  *                              returning a status code instead of letting a C++ exception through
  *   src/&lt;name&gt;_safe.cpp      the safe wrapper in C++ (NULL checks, try/catch), compiled by BuildSafeLib
+ *   src/&lt;name&gt;_layouts.cpp   a program that prints the structs' sizeof, alignof and offsets as the C++ compiler
+ *                             lays them out (BuildSafeLib --layouts runs it; RecordGen --layouts compares)
  *   &lt;name&gt;_model.json        what RecordGen needs: Java classes per header, structs, enums, functions, constants
  * </pre>
  * Stages, in order (each one a class):
@@ -52,7 +54,7 @@ public final class CppToC {
             + " [--exceptions Type[=member],...] [--exception-headers <header>,...]";
 
     /** What a run wrote: the safe wrapper files' base name, and the files the next steps of the pipeline read. */
-    public record Result(String name, Path includeDir, Path safeHeader, Path safeSource, Path model) {
+    public record Result(String name, Path includeDir, Path safeHeader, Path safeSource, Path model, Path layoutsSource) {
     }
 
     public static void main(String[] args) throws IOException {
@@ -180,10 +182,14 @@ public final class CppToC {
         List<Fn> safeFns = tr.functions.stream().filter(f -> f.safe).toList();
         List<StructDef> probed = tr.structs.values().stream().filter(x -> x.u.needed && tr.resolver.probed(x)).toList();
         Result result = new Result(tr.baseName, includeDir, includeDir.resolve(tr.baseName + "_safe.h"),
-                tr.out.resolve("src").resolve(tr.baseName + "_safe.cpp"), tr.out.resolve(tr.baseName + "_model.json"));
+                tr.out.resolve("src").resolve(tr.baseName + "_safe.cpp"), tr.out.resolve(tr.baseName + "_model.json"),
+                tr.out.resolve("src").resolve(tr.baseName + "_layouts.cpp"));
         written += write(result.safeHeader(), tr.safe.header(safeFns, probed)) ? 1 : 0;
         written += write(result.safeSource(), tr.safe.source(safeFns, probed)) ? 1 : 0;
         written += write(result.model(), new ModelWriter(tr, cViews).json(safeFns, probed)) ? 1 : 0;
+        List<StructDef> sizedOnly = tr.structs.values().stream()             // #if inside: sizeof and alignof only
+                .filter(x -> x.u.needed && x.opaque == null && !x.isUnion && x.directives && x.cName != null).toList();
+        written += write(result.layoutsSource(), tr.safe.layouts(probed, sizedOnly)) ? 1 : 0;
 
         for (Object[] w : tr.warnings) {
             if (w[0] == null || ((Header) w[0]).needed) warn.accept(w[1].toString());

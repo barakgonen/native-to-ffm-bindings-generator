@@ -209,14 +209,15 @@ final class Header {
                 if (runWs == null) runWs = ws;
                 continue;
             }
+            String text = e.before.getOrDefault(i, "") + e.replace.getOrDefault(i, x.text()) + e.after.getOrDefault(i, "");
             if (runWs != null) {                // whitespace around removed tokens
                 if (b.isEmpty()) ws = "";
                 else if (ws.indexOf('\n') >= 0) ws = ws;
                 else if (runWs.indexOf('\n') >= 0) ws = runWs;
+                else if (ws.isEmpty() && !text.isEmpty() && word(text.charAt(0))) ws = runWs;   // "; std::int32_t x"
                 else ws = runWs.length() <= ws.length() ? runWs : ws;
                 runWs = null;
             }
-            String text = e.before.getOrDefault(i, "") + e.replace.getOrDefault(i, x.text()) + e.after.getOrDefault(i, "");
             if (ws.isEmpty() && !b.isEmpty() && !text.isEmpty() && word(b.charAt(b.length() - 1)) && word(text.charAt(0))) {
                 ws = " ";
             }

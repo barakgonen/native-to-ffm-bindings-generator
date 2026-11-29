@@ -1,0 +1,4 @@
+warning: wire.hpp:26: struct Flags is opaque in C (has bit-fields (ready, error, level)): usable through pointers only
+CppToC: 1 header bridged to Java, 0 more converted to C (used by them), 0 included but not needed -> <out>/layouts/c/include
+  bridged   wire.hpp  -> WireApi: 10 structs, 5 functions (5 with C++ linkage)
+  safe wrapper: 5 functions, 9 layout probes, includes [wire.hpp]; 0 with C linkage also declared in the C views (5 file(s) changed)

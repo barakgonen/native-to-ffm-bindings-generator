@@ -7,6 +7,8 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static io.nativeffm.cpptoc.Words.PRIM_WORDS;
+
 /**
  * Writes &lt;name&gt;_model.json: everything RecordGen needs to know about the bridged headers, so that it never
  * parses C. For each bridged header its Java class, types, wrapper functions and integer constants; every struct with
@@ -16,7 +18,9 @@ import java.util.regex.Pattern;
  * it is declared under ("if": jextract leaves out what the condition excludes on its platform).
  * <p>
  * A type is {"type": base name, "ptr": pointer depth, "const": const pointee, "char": the base is char (through
- * typedefs), "fn": a function pointer}. RecordGen takes struct layouts and the downcall methods from jextract.
+ * typedefs), "fn": a function pointer}. "opaques" are the structs and classes C sees only through pointers (with
+ * why: virtual functions, bit-fields...), which Java gets as typed handles. RecordGen takes struct layouts and the
+ * downcall methods from jextract.
  */
 final class ModelWriter {
 
@@ -42,6 +46,9 @@ final class ModelWriter {
         m.put("headers", headers());
         m.put("structs", tr.structs.values().stream().filter(s -> s.u.needed && s.opaque == null && !s.isUnion)
                 .map(s -> (Object) map("name", s.cName, "fields", fields(s))).toList());
+        m.put("opaques", tr.structs.values().stream()                    // Java gets them as typed handles
+                .filter(s -> s.u.needed && s.opaque != null && !s.isUnion && s.cName != null)
+                .map(s -> (Object) map("name", s.cName, "reason", s.opaque)).toList());
         m.put("enums", enums());
         m.put("probes", probed.stream().map(s -> s.cName).toList());
         m.put("functions", fns.stream().map(this::function).toList());
@@ -135,12 +142,95 @@ final class ModelWriter {
             m.put("ref", p.ref);
             m.put("byValue", p.byValueStruct);
             m.put("array", arraySize(f, p, dims));
+            Map<String, Object> sig = p.funcPtr ? signature(u, p.from, p.typeTo, null)
+                    : dims.isEmpty() && p.type.ptr() == 0 ? typedefSignature(p.type.base()) : null;
+            if (sig != null) m.put("sig", sig);                   // a callback: Java gets an interface for it
             params.add(reorder(m, "name"));
         }
         boolean hasResult = tr.safe.hasResult(f);
         return map("safe", f.safeName, "provider", f.qualified(), "decl", tr.safe.wraps(f).replace("*/", "* /").strip(),
                 "if", f.conds.isEmpty() ? null : String.join(" && ", f.conds),
                 "result", hasResult ? type(f.ret.base(), f.ret.ptr(), f.ret.constBase(), false) : null, "params", params);
+    }
+
+    /** The signature of a function pointer type named by typedef or using (through typedef chains), or null. */
+    private Map<String, Object> typedefSignature(String name) {
+        String n = name;
+        for (int i = 0; i < 16; i++) {
+            TypedefDef td = tr.typedefs.get(n);
+            if (td == null || td.unsupported != null) return null;
+            TypeInfo ti = target(td);
+            if (ti == null) return null;
+            if (ti.funcPtr()) return signature(td.u, td.typeFrom, td.typeTo, name);
+            if (ti.ptr() != 0) return null;
+            n = ti.base();                                        // typedef Callback Handler;
+        }
+        return null;
+    }
+
+    /**
+     * The signature of the function pointer declared in [from, to] of u ("R (*name)(params)", "R (*)(params)"):
+     * {"name": the typedef's name or null, "result": a type or null for void, "params": [types, with "name" and
+     * "ref"]}. null if it is not exactly a pointer to a function, or a type in it has no C form (std::, a template,
+     * a variadic or nested function pointer): such a callback stays a MemorySegment.
+     */
+    private Map<String, Object> signature(Header u, int from, int to, String typedefName) {
+        int open = -1;
+        for (int i = from; i <= to; i++) {
+            if (u.t(i).is("(")) {
+                open = i;
+                break;
+            }
+        }
+        if (open < 0) return null;
+        int close = u.skipBalanced(open) - 1, stars = 0;
+        for (int i = open + 1; i < close; i++) {
+            if (u.t(i).is("*")) stars++;
+            else if (u.t(i).is("(") || u.t(i).is("[")) return null;
+        }
+        int pOpen = u.sig(close + 1);
+        if (stars != 1 || pOpen > to || !u.t(pOpen).is("(")) return null;
+        int pClose = u.skipBalanced(pOpen) - 1;
+        TypeInfo ret = tr.resolver.typeInfo(u, from, u.prevSig(open), -1);
+        if (ret.unsupported() != null || ret.funcPtr()) return null;
+        List<int[]> ranges = new ArrayList<>();
+        int start = pOpen + 1, depth = 0;
+        for (int i = pOpen + 1; i <= pClose; i++) {
+            Tok x = u.t(i);
+            if (i == pClose || x.is(",") && depth == 0) {
+                ranges.add(new int[]{u.sig(start), u.prevSig(i)});
+                start = i + 1;
+            } else if (x.is("(") || x.is("[") || x.is("<")) {
+                depth++;
+            } else if (x.is(")") || x.is("]") || x.is(">")) {
+                depth--;
+            }
+        }
+        List<Object> params = new ArrayList<>();
+        for (int[] r : ranges) {
+            int a = r[0], b = r[1];
+            if (a > b) continue;
+            if (a == b && u.t(a).is("void") && ranges.size() == 1) continue;
+            if (u.t(b).is("...")) return null;
+            int nameIdx = -1;
+            Tok last = u.t(b);
+            boolean typeBefore = false;
+            for (int i = a; i < b; i++) {
+                Tok x = u.t(i);
+                if (x.ident() && !x.is("const") && !x.is("volatile") && !x.is("struct") && !x.is("enum")
+                        && !x.is("class") && !x.is("union")) typeBefore = true;
+            }
+            if (last.ident() && !PRIM_WORDS.contains(last.text()) && typeBefore && !u.t(u.prevSig(b)).is("::")) nameIdx = b;
+            TypeInfo ti = tr.resolver.typeInfo(u, a, b, nameIdx);
+            if (ti.unsupported() != null || ti.funcPtr() || ti.base().isEmpty()) return null;
+            Map<String, Object> m = type(ti.base(), ti.ptr(), ti.constBase(), false);
+            m.put("name", nameIdx >= 0 ? last.text() : "arg" + params.size());
+            m.put("ref", ti.ref());
+            params.add(reorder(m, "name"));
+        }
+        boolean isVoid = ret.base().equals("void") && ret.ptr() == 0;
+        return map("name", typedefName, "result", isVoid ? null : type(ret.base(), ret.ptr(), ret.constBase(), false),
+                "params", params);
     }
 
     /**
