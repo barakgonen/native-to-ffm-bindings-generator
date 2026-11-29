@@ -4,6 +4,7 @@ package gen.types;
 import gen.internal.RecordSupport;
 import gen.runtime.NativeArray;
 import gen.runtime.NativeRecord;
+import gen.runtime.Pointer;
 
 import java.lang.foreign.*;
 import java.util.List;
@@ -27,7 +28,7 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  */
 public final class Crate implements NativeRecord {
 
-    /** The struct's C layout (checked against the C++ compiler's when the first API class is loaded). */
+    /** The struct's C layout (checked against the C++ compiler's on the first call into the API). */
     public static final GroupLayout LAYOUT = gen.ffi.Crate.layout();
     private static final MemorySegment ZEROS$ = Arena.global().allocate(LAYOUT);
     private static final long id$OFFSET = RecordSupport.offset(LAYOUT, "id");
@@ -51,6 +52,7 @@ public final class Crate implements NativeRecord {
     private final int count;
     private final double totalWeight;
     private final CrateState state;
+    private final int state$value;
 
     /**
      * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
@@ -67,6 +69,7 @@ public final class Crate implements NativeRecord {
         this.count = b$.count;
         this.totalWeight = b$.totalWeight;
         this.state = b$.state;
+        this.state$value = b$.state$value;
     }
 
     /** {@code int id} */
@@ -94,6 +97,15 @@ public final class Crate implements NativeRecord {
         return state;
     }
 
+    /**
+     * The C value of {@code state}. Unlike {@code getState()}, which is {@code null} for a value that
+     * {@link CrateState} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getStateValue() {
+        return state$value;
+    }
+
     /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
     public boolean isEmpty() {
         return this == EMPTY || equals(EMPTY);
@@ -112,6 +124,7 @@ public final class Crate implements NativeRecord {
         b$.count = this.count;
         b$.totalWeight = this.totalWeight;
         b$.state = this.state;
+        b$.state$value = this.state$value;
         return b$;
     }
 
@@ -120,7 +133,7 @@ public final class Crate implements NativeRecord {
         this.sample = Camera.read$(struct, base$ + sample$OFFSET);
         this.count = struct.get(count$ELEM, base$ + count$OFFSET);
         this.totalWeight = struct.get(totalWeight$ELEM, base$ + totalWeight$OFFSET);
-        this.state = CrateState.ofOrNull(struct.get(state$ELEM, base$ + state$OFFSET));
+        this.state = CrateState.ofOrNull(this.state$value = struct.get(state$ELEM, base$ + state$OFFSET));
     }
 
     static Crate read$(MemorySegment struct, long offset) {
@@ -137,6 +150,22 @@ public final class Crate implements NativeRecord {
         if (pointer == null || pointer.address() == 0) return null;
         long size = LAYOUT.byteSize();
         return from(pointer.byteSize() >= size ? pointer : pointer.reinterpret(size));
+    }
+
+    /**
+     * A {@link Pointer} to the struct at {@code address}, for a pointer field: nothing is read until
+     * {@code get()}. {@code null} for {@code NULL}.
+     */
+    public static Pointer<Crate> pointer(MemorySegment address) {
+        return Pointer.of(address, LAYOUT, Crate::from);
+    }
+
+    /**
+     * Copies this value into a struct allocated with {@code allocator}, and points to it: for a pointer
+     * field ({@code .origin(point.toPointer(arena))}). The memory must outlive every use C makes of it.
+     */
+    public Pointer<Crate> toPointer(SegmentAllocator allocator) {
+        return Pointer.of(toNative(allocator), LAYOUT, Crate::from);
     }
 
     /** Allocates a struct with {@code allocator} and writes this value into it. */
@@ -206,7 +235,7 @@ public final class Crate implements NativeRecord {
         RecordSupport.write(this.sample, struct, offset$ + sample$OFFSET, allocator);
         struct.set(count$ELEM, offset$ + count$OFFSET, this.count);
         struct.set(totalWeight$ELEM, offset$ + totalWeight$OFFSET, this.totalWeight);
-        struct.set(state$ELEM, offset$ + state$OFFSET, RecordSupport.enumValue(this.state));
+        struct.set(state$ELEM, offset$ + state$OFFSET, this.state$value);
     }
 
     @Override
@@ -217,7 +246,7 @@ public final class Crate implements NativeRecord {
         if (!java.util.Objects.equals(this.sample, that$.sample)) return false;
         if (this.count != that$.count) return false;
         if (Double.compare(this.totalWeight, that$.totalWeight) != 0) return false;
-        if (!java.util.Objects.equals(this.state, that$.state)) return false;
+        if (this.state$value != that$.state$value) return false;
         return true;
     }
 
@@ -228,7 +257,7 @@ public final class Crate implements NativeRecord {
         h = 31 * h + java.util.Objects.hashCode(this.sample);
         h = 31 * h + Integer.hashCode(this.count);
         h = 31 * h + Double.hashCode(this.totalWeight);
-        h = 31 * h + java.util.Objects.hashCode(this.state);
+        h = 31 * h + Integer.hashCode(this.state$value);
         return h;
     }
 
@@ -239,7 +268,7 @@ public final class Crate implements NativeRecord {
         sb.append(", sample=").append(this.sample);
         sb.append(", count=").append(this.count);
         sb.append(", totalWeight=").append(this.totalWeight);
-        sb.append(", state=").append(this.state);
+        sb.append(", state=").append(this.state != null || this.state$value == 0 ? String.valueOf(this.state) : String.valueOf(this.state$value));
         return sb.append(']').toString();
     }
 
@@ -251,6 +280,7 @@ public final class Crate implements NativeRecord {
         private int count;
         private double totalWeight;
         private CrateState state;
+        private int state$value;
 
         private Builder() {
         }
@@ -282,6 +312,14 @@ public final class Crate implements NativeRecord {
         /** {@code CrateState state} */
         public Builder state(CrateState state) {
             this.state = state;
+            this.state$value = state == null ? 0 : state.value();
+            return this;
+        }
+
+        /** Sets {@code CrateState state} by its C value, which may be one that {@link CrateState} has no constant for. */
+        public Builder stateValue(int value) {
+            this.state = CrateState.ofOrNull(value);
+            this.state$value = value;
             return this;
         }
 

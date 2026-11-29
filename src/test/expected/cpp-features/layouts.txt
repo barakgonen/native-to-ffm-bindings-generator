@@ -1,0 +1,4 @@
+Vec2 size=16 align=8 x=0 y=8
+Item size=80 align=16 id=0 tag=4 color=12 size=16 active=17 where=24 callback=56 aligned=64
+Inner size=4 align=4 value=0
+Node size=16 align=8 inner=0 kind=4 next=8

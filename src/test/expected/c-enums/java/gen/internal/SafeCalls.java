@@ -7,22 +7,42 @@ import gen.runtime.SafeWrapper;
 import java.util.Objects;
 
 /**
- * What the API classes need from the safe wrapper, kept out of the exported packages: loading the native libraries
- * and checking the struct layouts, once, when the first API class is loaded; and handing a failed call to the error
- * handler.
+ * What the API classes need from the safe wrapper, kept out of the exported packages: getting ready for the first
+ * call (the native libraries loaded, the struct layouts checked), and handing a failed call to the error handler.
  */
 public final class SafeCalls {
 
-    static {
-        NativeLibraries.load();
-        verifyLayouts();
-    }
+    private static volatile boolean ready;
+    /** Why getting ready failed: thrown again, as the cause, by every later call. Guarded by the class. */
+    private static LinkageError failure;
 
     private SafeCalls() {
     }
 
-    /** Called by the API classes when they are loaded: loads the libraries and checks the layouts, once. */
-    public static void load() {
+    /**
+     * Called by every API method before it calls the safe wrapper. The first time: loads the native libraries
+     * (when automatic loading is on: {@link NativeLibraryLoader#beforeFirstCall()}) and compares every struct
+     * layout with the C++ compiler's. After that, it costs a volatile read.
+     *
+     * @throws UnsatisfiedLinkError  if the native libraries cannot be loaded (the message says what to set)
+     * @throws IllegalStateException if automatic loading is off and the application has not loaded them
+     * @throws LinkageError          if a struct layout differs from the C++ compiler's
+     */
+    public static void ready() {
+        if (!ready) prepare();
+    }
+
+    private static synchronized void prepare() {
+        if (ready) return;
+        NativeLibraryLoader.beforeFirstCall();              // throws the same error every time, if it fails
+        if (failure != null) throw new LinkageError(failure.getMessage(), failure);
+        try {
+            verifyLayouts();
+        } catch (LinkageError e) {
+            failure = e;
+            throw e;
+        }
+        ready = true;
     }
 
     /** Reports a failed call to the error handler: what the safe wrapper recorded about it, from this thread. */
@@ -33,8 +53,15 @@ public final class SafeCalls {
         SafeWrapper.errorHandler().onError(error);
     }
 
+    /** See {@link SafeWrapper#lastErrno()}. */
+    public static int lastErrno() {
+        ready();
+        return gen.ffi.e_safe_h.safe_last_errno();
+    }
+
     /** See {@link SafeWrapper#verifyLayouts()}. */
     public static void verifyLayouts() {
+        NativeLibraryLoader.beforeFirstCall();
         RecordSupport.checkLayout("Paint", gen.types.Paint.LAYOUT, gen.ffi.e_safe_h::safe_layout_Paint);
     }
 }

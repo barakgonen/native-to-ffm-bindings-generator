@@ -29,7 +29,8 @@ public enum Toggle implements NativeEnum {
         return switch (value) {
             case 1 -> ON;
             case 0 -> OFF;
-            default -> throw new IllegalArgumentException("no Toggle constant has the value " + value);
+            default -> throw new IllegalArgumentException("no Toggle constant has the value " + value
+                    + " (a provider newer than these bindings? regenerate them from its headers)");
         };
     }
 

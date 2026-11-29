@@ -5,7 +5,7 @@
       "file": "nasty.h",
       "javaClass": "NastyApi",
       "types": ["Vec2", "Item", "Inner", "Node", "Color", "Mode", "Status", "Kind"],
-      "functions": ["safe_sum", "safe_add", "safe_origin", "safe_describe", "safe_createEngine", "safe_destroyEngine", "safe_runEngine", "safe_mix", "safe_shrink", "safe_isActive", "safe_area", "safe_area_2", "safe_oldArea", "safe_countItems", "safe_twice", "safe_forEach", "safe_withCallback", "safe_clampInt", "safe_fill", "safe_counters", "safe_toggle", "safe_length", "safe_check", "safe_secret", "safe_nasty_c_init", "safe_nasty_c_version", "safe_nasty_c_count", "safe_nasty_c_scale", "safe_nasty_legacy_only", "safe_nasty_current_only"],
+      "functions": ["safe_sum", "safe_add", "safe_origin", "safe_describe", "safe_createEngine", "safe_bitFlags", "safe_destroyEngine", "safe_runEngine", "safe_mix", "safe_shrink", "safe_isActive", "safe_area", "safe_area_2", "safe_oldArea", "safe_countItems", "safe_twice", "safe_forEach", "safe_withCallback", "safe_clampInt", "safe_fill", "safe_counters", "safe_toggle", "safe_length", "safe_check", "safe_secret", "safe_nasty_c_init", "safe_nasty_c_version", "safe_nasty_c_count", "safe_nasty_c_scale", "safe_nasty_legacy_only", "safe_nasty_current_only"],
       "constants": {"MAX_ITEMS": 8, "FLAGS": 19, "BIG": 1000000, "MASK": 240, "Vec2_DIM": 2}
     }
   ],
@@ -44,6 +44,13 @@
         {"name": "next", "type": "Node", "ptr": 1, "const": false, "char": false, "fn": false, "decl": "Node *next"}
       ]
     }
+  ],
+  "opaques": [
+    {"name": "Bits", "reason": "has bit-fields (flags, more)"},
+    {"name": "Engine", "reason": "has virtual functions"},
+    {"name": "Counter", "reason": "has private data members"},
+    {"name": "Point3", "reason": "has a base class"},
+    {"name": "WithString", "reason": "a member uses std::string"}
   ],
   "enums": [
     {
@@ -130,6 +137,16 @@
       "result": {"type": "Engine", "ptr": 1, "const": false, "char": false, "fn": false},
       "params": [
         {"name": "kind", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_bitFlags",
+      "provider": "nasty::bitFlags",
+      "decl": "unsigned nasty::bitFlags(const Bits* bits)",
+      "if": null,
+      "result": {"type": "unsigned", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "bits", "type": "Bits", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
       ]
     },
     {
@@ -243,7 +260,25 @@
       "params": [
         {"name": "items", "type": "Item", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": -1},
         {"name": "n", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null},
-        {"name": "cb", "type": "Callback", "ptr": 0, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null},
+        {
+          "name": "cb",
+          "type": "Callback",
+          "ptr": 0,
+          "const": false,
+          "char": false,
+          "fn": false,
+          "ref": false,
+          "byValue": false,
+          "array": null,
+          "sig": {
+            "name": "Callback",
+            "result": null,
+            "params": [
+              {"name": "item", "type": "Item", "ptr": 1, "const": true, "char": false, "fn": false, "ref": true},
+              {"name": "user", "type": "void", "ptr": 1, "const": false, "char": false, "fn": false, "ref": false}
+            ]
+          }
+        },
         {"name": "user", "type": "void", "ptr": 1, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
       ]
     },
@@ -254,7 +289,25 @@
       "if": null,
       "result": null,
       "params": [
-        {"name": "cb", "type": "void", "ptr": 0, "const": false, "char": false, "fn": true, "ref": false, "byValue": false, "array": null}
+        {
+          "name": "cb",
+          "type": "void",
+          "ptr": 0,
+          "const": false,
+          "char": false,
+          "fn": true,
+          "ref": false,
+          "byValue": false,
+          "array": null,
+          "sig": {
+            "name": null,
+            "result": null,
+            "params": [
+              {"name": "arg0", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "ref": false},
+              {"name": "arg1", "type": "Vec2", "ptr": 1, "const": true, "char": false, "fn": false, "ref": true}
+            ]
+          }
+        }
       ]
     },
     {

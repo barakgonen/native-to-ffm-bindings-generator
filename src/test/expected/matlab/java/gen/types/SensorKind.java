@@ -31,7 +31,8 @@ public enum SensorKind implements NativeEnum {
             case 0 -> Temperature;
             case 1 -> Pressure;
             case 2 -> Humidity;
-            default -> throw new IllegalArgumentException("no SensorKind constant has the value " + value);
+            default -> throw new IllegalArgumentException("no SensorKind constant has the value " + value
+                    + " (a provider newer than these bindings? regenerate them from its headers)");
         };
     }
 

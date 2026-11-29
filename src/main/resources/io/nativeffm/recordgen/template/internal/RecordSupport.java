@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.function.UnaryOperator;
 
 /**
@@ -26,7 +27,7 @@ public final class RecordSupport {
     }
 
     public static final SegmentAllocator NO_ALLOCATOR = (size, alignment) -> {
-        throw new IllegalStateException("record has a pointer field set; use writeTo(segment, allocator)");
+        throw new IllegalStateException("writing a struct allocates nothing: its pointer fields are addresses");
     };
 
     /** Copies {@code list} into an unmodifiable list, checking its size; {@code null} becomes an empty list. */
@@ -118,28 +119,56 @@ public final class RecordSupport {
     }
 
     /**
-     * Per-thread native scratch memory for the arguments of one call: bump-allocated, and released (reused)
-     * when the call returns, so a call does no malloc or free. Requests that do not fit fall back to
-     * GC-managed memory.
+     * Native scratch memory for the arguments of one call: bump-allocated, and released (reused) when the call
+     * returns, so a call does no malloc or free. What does not fit in the buffer (an argument over 16 KB) goes into
+     * a confined arena of the call's own, closed when the call returns: never memory only the GC would free.
+     * <p>
+     * A platform thread keeps one for all its calls. A virtual thread borrows one from a small shared pool for the
+     * call, and gives it back: there can be millions of virtual threads, and a buffer each would be native memory
+     * that only the garbage collector frees, which does not see it. Re-entrant calls (from a callback) get their own.
      */
     public static final class Scratch implements SegmentAllocator {
 
         private static final long SIZE = 16 * 1024;
-        private static final ThreadLocal<Scratch> CURRENT = ThreadLocal.withInitial(Scratch::new);
+        private static final ThreadLocal<Scratch> CURRENT = ThreadLocal.withInitial(() -> new Scratch(false));
+        /** The buffers virtual threads borrow: about as many as calls can run at once (one per carrier thread). */
+        private static final ArrayBlockingQueue<Scratch> POOL =
+                new ArrayBlockingQueue<>(Math.max(16, 2 * Runtime.getRuntime().availableProcessors()));
 
         private final MemorySegment buffer = Arena.ofAuto().allocate(SIZE, 16);
+        private final boolean pooled;
         private long top;
+        /** For what does not fit in the buffer: opened on demand, closed by the outermost release. */
+        private Arena overflow;
 
+        private Scratch(boolean pooled) {
+            this.pooled = pooled;
+        }
+
+        /** This call's scratch memory: the thread's own, or (on a virtual thread) one borrowed until {@link #release}(0). */
         public static Scratch current() {
-            return CURRENT.get();
+            if (!Thread.currentThread().isVirtual()) return CURRENT.get();
+            Scratch borrowed = POOL.poll();
+            return borrowed != null ? borrowed : new Scratch(true);
         }
 
         public long mark() {
             return top;
         }
 
+        /**
+         * Frees what was allocated since {@code mark}. Released to 0 (the outermost call returns): the overflow arena
+         * is closed, and a borrowed buffer goes back to the pool.
+         */
         public void release(long mark) {
             top = mark;
+            if (mark != 0) return;
+            if (overflow != null) {
+                Arena done = overflow;
+                overflow = null;
+                done.close();
+            }
+            if (pooled) POOL.offer(this);                               // pool full: the GC frees it
         }
 
         @Override
@@ -149,12 +178,9 @@ public final class RecordSupport {
                 top = start + byteSize;
                 return buffer.asSlice(start, byteSize, byteAlignment);
             }
-            return Arena.ofAuto().allocate(byteSize, byteAlignment);
+            if (overflow == null) overflow = Arena.ofConfined();
+            return overflow.allocate(byteSize, byteAlignment);
         }
-    }
-
-    public static MemorySegment pointerTo(NativeRecord value, SegmentAllocator allocator) {
-        return value == null ? MemorySegment.NULL : value.toNative(allocator);
     }
 
     public static MemorySegment orNull(MemorySegment pointer) {
@@ -172,6 +198,76 @@ public final class RecordSupport {
         if (value != null) {
             MemorySegment.copy(value, 0, struct, offset, size);
         }
+    }
+
+    /**
+     * Where the exceptions of Java callbacks go. The C++ code that calls a callback cannot take a Java exception
+     * (an exception that leaves an upcall ends the JVM), so the generated stubs catch everything and hand it here.
+     * A call that passes lambdas has its own: the first exception is rethrown when the call returns (later ones
+     * are suppressed in it), and the callbacks are not called again during that call (C++ gets 0). Callbacks that
+     * live longer ({@code NativeCallback}) use {@link #UNCAUGHT}: the thread's uncaught exception handler.
+     */
+    public static final class Upcalls {
+
+        /** For callbacks that outlive a call: the thread's uncaught exception handler gets the exception. */
+        public static final Upcalls UNCAUGHT = new Upcalls(true);
+
+        private final boolean uncaught;
+        private final java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+
+        public Upcalls() {
+            this(false);
+        }
+
+        private Upcalls(boolean uncaught) {
+            this.uncaught = uncaught;
+        }
+
+        /** Whether a callback of this call threw: the stubs then return at once. */
+        public boolean failed() {
+            return failure.get() != null;
+        }
+
+        public void fail(Throwable t) {
+            if (uncaught) {
+                try {
+                    Thread thread = Thread.currentThread();
+                    thread.getUncaughtExceptionHandler().uncaughtException(thread, t);
+                } catch (Throwable ignored) {
+                    // a handler that throws must not end the JVM either
+                }
+                return;
+            }
+            if (!failure.compareAndSet(null, t)) {
+                Throwable first = failure.get();
+                synchronized (first) {
+                    first.addSuppressed(t);
+                }
+            }
+        }
+
+        /** After the call: throws what a callback threw, if one did. */
+        public void rethrow() {
+            Throwable t = failure.get();
+            if (t == null) return;
+            if (t instanceof RuntimeException r) throw r;
+            if (t instanceof Error e) throw e;
+            throw new java.lang.reflect.UndeclaredThrowableException(t, "a callback threw " + t);
+        }
+    }
+
+    /**
+     * Whether an in/out parameter gets memory: false for {@link Ref#none()} (the function gets {@code NULL}).
+     *
+     * @throws NullPointerException     for a null Ref (a mistake: {@code Ref.none()} asks for {@code NULL})
+     * @throws IllegalArgumentException for {@code Ref.none()} where the provider takes a C++ reference
+     */
+    public static boolean output(Ref<?> ref, String name, boolean reference) {
+        Objects.requireNonNull(ref, name);
+        if (ref.isNone() && reference) {
+            throw new IllegalArgumentException(name + " is a C++ reference: it cannot be NULL (Ref.none())");
+        }
+        return !ref.isNone();
     }
 
     /** Native copy of an in/out parameter; an empty Ref gives a zeroed struct (output parameter). */
@@ -209,10 +305,6 @@ public final class RecordSupport {
                     + " elements, the C function expects " + minSize);
         }
         return array.segment();
-    }
-
-    public static SegmentAllocator allocatorOf(NativeArray<?> array, String name) {
-        return Objects.requireNonNull(array, name).allocator();
     }
 
     public static int enumValue(NativeEnum value) {

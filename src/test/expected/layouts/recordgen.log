@@ -1,0 +1,2 @@
+RecordGen: 9 struct layouts match the C++ compiler's
+RecordGen: wrote 9 classes, 0 enums, 1 handle, WireApi (5 functions), SafeWrapper, NativeLibraryLoader (libwire.so, libwire_safe.so; WIRE_LIBRARY_DIR) to <out>/layouts/java/gen/{api,types,runtime,internal}

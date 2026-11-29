@@ -4,6 +4,7 @@ package gen.types;
 import gen.internal.RecordSupport;
 import gen.runtime.NativeArray;
 import gen.runtime.NativeRecord;
+import gen.runtime.Pointer;
 
 import java.lang.foreign.*;
 import java.util.List;
@@ -34,7 +35,7 @@ public final class Lidar implements NativeRecord {
     /** Maximum length of {@code name} in UTF-8 bytes (one byte is kept for the terminating NUL). */
     public static final int NAME_MAX_LENGTH = 15;
 
-    /** The struct's C layout (checked against the C++ compiler's when the first API class is loaded). */
+    /** The struct's C layout (checked against the C++ compiler's on the first call into the API). */
     public static final GroupLayout LAYOUT = gen.ffi.Lidar.layout();
     private static final MemorySegment ZEROS$ = Arena.global().allocate(LAYOUT);
     private static final long id$OFFSET = RecordSupport.offset(LAYOUT, "id");
@@ -60,8 +61,9 @@ public final class Lidar implements NativeRecord {
     private final int id;
     private final double weight;
     private final Health health;
+    private final int health$value;
     private final Point position;
-    private final Point origin;
+    private final Pointer<Point> origin;
     private final List<Integer> beams;
     private final String name;
 
@@ -78,6 +80,7 @@ public final class Lidar implements NativeRecord {
         this.id = b$.id;
         this.weight = b$.weight;
         this.health = b$.health;
+        this.health$value = b$.health$value;
         this.position = b$.position;
         this.origin = b$.origin;
         this.beams = RecordSupport.list(b$.beams, BEAMS_MAX_SIZE, "beams", false, null);
@@ -99,13 +102,22 @@ public final class Lidar implements NativeRecord {
         return health;
     }
 
+    /**
+     * The C value of {@code health}. Unlike {@code getHealth()}, which is {@code null} for a value that
+     * {@link Health} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getHealthValue() {
+        return health$value;
+    }
+
     /** {@code Point position} */
     public Point getPosition() {
         return position;
     }
 
     /** {@code Point *origin} ({@code null} for {@code NULL}) */
-    public Point getOrigin() {
+    public Pointer<Point> getOrigin() {
         return origin;
     }
 
@@ -135,6 +147,7 @@ public final class Lidar implements NativeRecord {
         b$.id = this.id;
         b$.weight = this.weight;
         b$.health = this.health;
+        b$.health$value = this.health$value;
         b$.position = this.position;
         b$.origin = this.origin;
         b$.beams = this.beams;
@@ -145,9 +158,9 @@ public final class Lidar implements NativeRecord {
     private Lidar(MemorySegment struct, long base$) {
         this.id = struct.get(id$ELEM, base$ + id$OFFSET);
         this.weight = struct.get(weight$ELEM, base$ + weight$OFFSET);
-        this.health = Health.ofOrNull(struct.get(health$ELEM, base$ + health$OFFSET));
+        this.health = Health.ofOrNull(this.health$value = struct.get(health$ELEM, base$ + health$OFFSET));
         this.position = Point.read$(struct, base$ + position$OFFSET);
-        this.origin = Point.fromPointer(struct.get(origin$ELEM, base$ + origin$OFFSET));
+        this.origin = Point.pointer(struct.get(origin$ELEM, base$ + origin$OFFSET));
         {
             Object[] a$0 = new Object[5];
             for (int i$0 = 0; i$0 < 5; i$0++) {
@@ -172,6 +185,22 @@ public final class Lidar implements NativeRecord {
         if (pointer == null || pointer.address() == 0) return null;
         long size = LAYOUT.byteSize();
         return from(pointer.byteSize() >= size ? pointer : pointer.reinterpret(size));
+    }
+
+    /**
+     * A {@link Pointer} to the struct at {@code address}, for a pointer field: nothing is read until
+     * {@code get()}. {@code null} for {@code NULL}.
+     */
+    public static Pointer<Lidar> pointer(MemorySegment address) {
+        return Pointer.of(address, LAYOUT, Lidar::from);
+    }
+
+    /**
+     * Copies this value into a struct allocated with {@code allocator}, and points to it: for a pointer
+     * field ({@code .origin(point.toPointer(arena))}). The memory must outlive every use C makes of it.
+     */
+    public Pointer<Lidar> toPointer(SegmentAllocator allocator) {
+        return Pointer.of(toNative(allocator), LAYOUT, Lidar::from);
     }
 
     /** Allocates a struct with {@code allocator} and writes this value into it. */
@@ -229,9 +258,9 @@ public final class Lidar implements NativeRecord {
         struct.asSlice(offset$, LAYOUT.byteSize()).fill((byte) 0);
         struct.set(id$ELEM, offset$ + id$OFFSET, this.id);
         struct.set(weight$ELEM, offset$ + weight$OFFSET, this.weight);
-        struct.set(health$ELEM, offset$ + health$OFFSET, RecordSupport.enumValue(this.health));
+        struct.set(health$ELEM, offset$ + health$OFFSET, this.health$value);
         RecordSupport.write(this.position, struct, offset$ + position$OFFSET, allocator);
-        struct.set(origin$ELEM, offset$ + origin$OFFSET, RecordSupport.pointerTo(this.origin, allocator));
+        struct.set(origin$ELEM, offset$ + origin$OFFSET, Pointer.addressOf(this.origin));
         {
             var l$0 = this.beams;
             for (int i$0 = 0; i$0 < l$0.size(); i$0++) {
@@ -247,7 +276,7 @@ public final class Lidar implements NativeRecord {
         if (!(o instanceof Lidar that$)) return false;
         if (this.id != that$.id) return false;
         if (Double.compare(this.weight, that$.weight) != 0) return false;
-        if (!java.util.Objects.equals(this.health, that$.health)) return false;
+        if (this.health$value != that$.health$value) return false;
         if (!java.util.Objects.equals(this.position, that$.position)) return false;
         if (!java.util.Objects.equals(this.origin, that$.origin)) return false;
         if (!java.util.Objects.equals(this.beams, that$.beams)) return false;
@@ -260,7 +289,7 @@ public final class Lidar implements NativeRecord {
         int h = 0;
         h = 31 * h + Integer.hashCode(this.id);
         h = 31 * h + Double.hashCode(this.weight);
-        h = 31 * h + java.util.Objects.hashCode(this.health);
+        h = 31 * h + Integer.hashCode(this.health$value);
         h = 31 * h + java.util.Objects.hashCode(this.position);
         h = 31 * h + java.util.Objects.hashCode(this.origin);
         h = 31 * h + java.util.Objects.hashCode(this.beams);
@@ -273,7 +302,7 @@ public final class Lidar implements NativeRecord {
         StringBuilder sb = new StringBuilder("Lidar[");
         sb.append("id=").append(this.id);
         sb.append(", weight=").append(this.weight);
-        sb.append(", health=").append(this.health);
+        sb.append(", health=").append(this.health != null || this.health$value == 0 ? String.valueOf(this.health) : String.valueOf(this.health$value));
         sb.append(", position=").append(this.position);
         sb.append(", origin=").append(this.origin);
         sb.append(", beams=").append(this.beams);
@@ -287,8 +316,9 @@ public final class Lidar implements NativeRecord {
         private int id;
         private double weight;
         private Health health;
+        private int health$value;
         private Point position;
-        private Point origin;
+        private Pointer<Point> origin;
         private List<Integer> beams;
         private String name;
 
@@ -310,6 +340,14 @@ public final class Lidar implements NativeRecord {
         /** {@code Health health} */
         public Builder health(Health health) {
             this.health = health;
+            this.health$value = health == null ? 0 : health.value();
+            return this;
+        }
+
+        /** Sets {@code Health health} by its C value, which may be one that {@link Health} has no constant for. */
+        public Builder healthValue(int value) {
+            this.health = Health.ofOrNull(value);
+            this.health$value = value;
             return this;
         }
 
@@ -320,7 +358,7 @@ public final class Lidar implements NativeRecord {
         }
 
         /** {@code Point *origin} ({@code null} for {@code NULL}) */
-        public Builder origin(Point origin) {
+        public Builder origin(Pointer<Point> origin) {
             this.origin = origin;
             return this;
         }

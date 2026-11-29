@@ -4,6 +4,7 @@ package gen.types;
 import gen.internal.RecordSupport;
 import gen.runtime.NativeArray;
 import gen.runtime.NativeRecord;
+import gen.runtime.Pointer;
 
 import java.lang.foreign.*;
 import java.util.List;
@@ -29,7 +30,7 @@ public final class Radar implements NativeRecord {
     /** Maximum length of {@code site} in UTF-8 bytes (one byte is kept for the terminating NUL). */
     public static final int SITE_MAX_LENGTH = 15;
 
-    /** The struct's C layout (checked against the C++ compiler's when the first API class is loaded). */
+    /** The struct's C layout (checked against the C++ compiler's on the first call into the API). */
     public static final GroupLayout LAYOUT = gen.ffi.Radar.layout();
     private static final MemorySegment ZEROS$ = Arena.global().allocate(LAYOUT);
     private static final long id$OFFSET = RecordSupport.offset(LAYOUT, "id");
@@ -49,6 +50,7 @@ public final class Radar implements NativeRecord {
     private final int id;
     private final double weight;
     private final Health health;
+    private final int health$value;
     private final String site;
 
     /**
@@ -64,6 +66,7 @@ public final class Radar implements NativeRecord {
         this.id = b$.id;
         this.weight = b$.weight;
         this.health = b$.health;
+        this.health$value = b$.health$value;
         this.site = RecordSupport.checkString(b$.site, SITE_MAX_LENGTH, "site");
     }
 
@@ -80,6 +83,15 @@ public final class Radar implements NativeRecord {
     /** {@code Health health} */
     public Health getHealth() {
         return health;
+    }
+
+    /**
+     * The C value of {@code health}. Unlike {@code getHealth()}, which is {@code null} for a value that
+     * {@link Health} has no constant for (a newer provider's, say), it is always the value the
+     * struct holds, and writing this struct back to C keeps it.
+     */
+    public int getHealthValue() {
+        return health$value;
     }
 
     /** {@code char site[NAME_LEN]} (at most 15 UTF-8 bytes) */
@@ -103,6 +115,7 @@ public final class Radar implements NativeRecord {
         b$.id = this.id;
         b$.weight = this.weight;
         b$.health = this.health;
+        b$.health$value = this.health$value;
         b$.site = this.site;
         return b$;
     }
@@ -110,7 +123,7 @@ public final class Radar implements NativeRecord {
     private Radar(MemorySegment struct, long base$) {
         this.id = struct.get(id$ELEM, base$ + id$OFFSET);
         this.weight = struct.get(weight$ELEM, base$ + weight$OFFSET);
-        this.health = Health.ofOrNull(struct.get(health$ELEM, base$ + health$OFFSET));
+        this.health = Health.ofOrNull(this.health$value = struct.get(health$ELEM, base$ + health$OFFSET));
         this.site = RecordSupport.readString(struct, base$ + site$OFFSET, 16);
     }
 
@@ -128,6 +141,22 @@ public final class Radar implements NativeRecord {
         if (pointer == null || pointer.address() == 0) return null;
         long size = LAYOUT.byteSize();
         return from(pointer.byteSize() >= size ? pointer : pointer.reinterpret(size));
+    }
+
+    /**
+     * A {@link Pointer} to the struct at {@code address}, for a pointer field: nothing is read until
+     * {@code get()}. {@code null} for {@code NULL}.
+     */
+    public static Pointer<Radar> pointer(MemorySegment address) {
+        return Pointer.of(address, LAYOUT, Radar::from);
+    }
+
+    /**
+     * Copies this value into a struct allocated with {@code allocator}, and points to it: for a pointer
+     * field ({@code .origin(point.toPointer(arena))}). The memory must outlive every use C makes of it.
+     */
+    public Pointer<Radar> toPointer(SegmentAllocator allocator) {
+        return Pointer.of(toNative(allocator), LAYOUT, Radar::from);
     }
 
     /** Allocates a struct with {@code allocator} and writes this value into it. */
@@ -185,7 +214,7 @@ public final class Radar implements NativeRecord {
         struct.asSlice(offset$, LAYOUT.byteSize()).fill((byte) 0);
         struct.set(id$ELEM, offset$ + id$OFFSET, this.id);
         struct.set(weight$ELEM, offset$ + weight$OFFSET, this.weight);
-        struct.set(health$ELEM, offset$ + health$OFFSET, RecordSupport.enumValue(this.health));
+        struct.set(health$ELEM, offset$ + health$OFFSET, this.health$value);
         RecordSupport.writeString(this.site, struct, offset$ + site$OFFSET);
     }
 
@@ -195,7 +224,7 @@ public final class Radar implements NativeRecord {
         if (!(o instanceof Radar that$)) return false;
         if (this.id != that$.id) return false;
         if (Double.compare(this.weight, that$.weight) != 0) return false;
-        if (!java.util.Objects.equals(this.health, that$.health)) return false;
+        if (this.health$value != that$.health$value) return false;
         if (!java.util.Objects.equals(this.site, that$.site)) return false;
         return true;
     }
@@ -205,7 +234,7 @@ public final class Radar implements NativeRecord {
         int h = 0;
         h = 31 * h + Integer.hashCode(this.id);
         h = 31 * h + Double.hashCode(this.weight);
-        h = 31 * h + java.util.Objects.hashCode(this.health);
+        h = 31 * h + Integer.hashCode(this.health$value);
         h = 31 * h + java.util.Objects.hashCode(this.site);
         return h;
     }
@@ -215,7 +244,7 @@ public final class Radar implements NativeRecord {
         StringBuilder sb = new StringBuilder("Radar[");
         sb.append("id=").append(this.id);
         sb.append(", weight=").append(this.weight);
-        sb.append(", health=").append(this.health);
+        sb.append(", health=").append(this.health != null || this.health$value == 0 ? String.valueOf(this.health) : String.valueOf(this.health$value));
         sb.append(", site=").append(this.site);
         return sb.append(']').toString();
     }
@@ -226,6 +255,7 @@ public final class Radar implements NativeRecord {
         private int id;
         private double weight;
         private Health health;
+        private int health$value;
         private String site;
 
         private Builder() {
@@ -246,6 +276,14 @@ public final class Radar implements NativeRecord {
         /** {@code Health health} */
         public Builder health(Health health) {
             this.health = health;
+            this.health$value = health == null ? 0 : health.value();
+            return this;
+        }
+
+        /** Sets {@code Health health} by its C value, which may be one that {@link Health} has no constant for. */
+        public Builder healthValue(int value) {
+            this.health = Health.ofOrNull(value);
+            this.health$value = value;
             return this;
         }
 

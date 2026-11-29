@@ -5,6 +5,7 @@ import io.nativeffm.recordgen.Types.ByValue;
 import io.nativeffm.recordgen.Types.Bytes;
 import io.nativeffm.recordgen.Types.EnumT;
 import io.nativeffm.recordgen.Types.Field;
+import io.nativeffm.recordgen.Types.Handle;
 import io.nativeffm.recordgen.Types.JType;
 import io.nativeffm.recordgen.Types.Prim;
 import io.nativeffm.recordgen.Types.Ptr;
@@ -44,7 +45,8 @@ final class RecordWriter {
         b.append("package ").append(pkg).append(";\n\n");
         b.append("import ").append(base).append(".internal.RecordSupport;\n");
         b.append("import ").append(base).append(".runtime.NativeArray;\n");
-        b.append("import ").append(base).append(".runtime.NativeRecord;\n\n");
+        b.append("import ").append(base).append(".runtime.NativeRecord;\n");
+        b.append("import ").append(base).append(".runtime.Pointer;\n\n");
         b.append("import java.lang.foreign.*;\n");
         b.append("import java.util.List;\n\n");
         b.append("import static java.lang.foreign.MemoryLayout.PathElement.groupElement;\n");
@@ -91,7 +93,7 @@ final class RecordWriter {
 
         // layout constants
         add(b, in1, """
-                /** The struct's C layout (checked against the C++ compiler's when the first API class is loaded). */
+                /** The struct's C layout (checked against the C++ compiler's on the first call into the API). */
                 public static final GroupLayout LAYOUT = %s;
                 private static final MemorySegment ZEROS$ = Arena.global().allocate(LAYOUT);
                 """, s.layoutExpr);
@@ -110,6 +112,7 @@ final class RecordWriter {
                 case EnumT e -> "ValueLayout.OfInt";
                 case Ptr p -> "AddressLayout";
                 case RawPtr r -> "AddressLayout";
+                case Handle h -> "AddressLayout";
                 case Bytes x -> "MemoryLayout";
                 default -> null;
             };
@@ -145,6 +148,10 @@ final class RecordWriter {
         for (Field f : s.fields) {
             b.append(in1).append(isBig(s) ? "private " : "private final ").append(javaType(f.type(), false)).append(' ')
                     .append(f.javaName()).append(";\n");
+            if (rawEnum(f)) {                                     // the C value, also one the Java enum does not know
+                b.append(in1).append(isBig(s) ? "private " : "private final ").append("int ").append(f.javaName())
+                        .append("$value;\n");
+            }
         }
         add(b, in1, """
 
@@ -164,6 +171,7 @@ final class RecordWriter {
             String v = "b$." + f.javaName();
             if (f.type() instanceof Arr || f.type() instanceof Str) v = normalize(f.type(), v, f.javaName(), f, 0);
             out.append(ind).append("this.").append(f.javaName()).append(" = ").append(v).append(";\n");
+            if (rawEnum(f)) out.append(ind).append("this.").append(f.javaName()).append("$value = b$.").append(f.javaName()).append("$value;\n");
         });
         b.append(in1).append("}\n").append(chunks).append('\n');
         for (Field f : s.fields) {
@@ -174,6 +182,19 @@ final class RecordWriter {
                     }
 
                     """, cDecl(f), limitsDoc(f), javaType(f.type(), false), getter(f), f.javaName());
+            if (rawEnum(f) && valueAccessors(s, f)) {
+                add(b, in1, """
+                        /**
+                         * The C value of {@code %1$s}. Unlike {@code %2$s()}, which is {@code null} for a value that
+                         * {@link %3$s} has no constant for (a newer provider's, say), it is always the value the
+                         * struct holds, and writing this struct back to C keeps it.
+                         */
+                        public int %2$sValue() {
+                            return %1$s$value;
+                        }
+
+                        """, f.javaName(), getter(f), ((EnumT) f.type()).info().javaName);
+            }
         }
         if (isEmptyMethod) {
             add(b, in1, """
@@ -195,16 +216,26 @@ final class RecordWriter {
                     Builder b$ = new Builder();
                 """);
         chunks.setLength(0);
-        perField(s, b, in1, chunks, "private void toBuilder$%d(Builder b$)", "toBuilder$%d(b$);", "", (f, out, ind) ->
-                out.append(ind).append("b$.").append(f.javaName()).append(" = this.").append(f.javaName()).append(";\n"));
+        perField(s, b, in1, chunks, "private void toBuilder$%d(Builder b$)", "toBuilder$%d(b$);", "", (f, out, ind) -> {
+            out.append(ind).append("b$.").append(f.javaName()).append(" = this.").append(f.javaName()).append(";\n");
+            if (rawEnum(f)) out.append(ind).append("b$.").append(f.javaName()).append("$value = this.").append(f.javaName()).append("$value;\n");
+        });
         b.append(in1).append("    return b$;\n").append(in1).append("}\n").append(chunks).append('\n');
 
         // reading: straight from memory into the fields (no builder, no slices, no checks: C sizes are exact)
         b.append(in1).append("private ").append(name).append("(MemorySegment struct, long base$) {\n");
         chunks.setLength(0);
         perField(s, b, in1, chunks, "private void read$%d(MemorySegment struct, long base$)", "read$%d(struct, base$);", "",
-                (f, out, ind) -> readStmt(f.type(), "this." + f.javaName(), "base$ + " + f.javaName() + "$OFFSET", f, 0,
-                        out, ind));
+                (f, out, ind) -> {
+                    if (rawEnum(f)) {                                       // the value, and its constant (or null)
+                        out.append(ind).append("this.").append(f.javaName()).append(" = ")
+                                .append(((EnumT) f.type()).info().javaName).append(".ofOrNull(this.").append(f.javaName())
+                                .append("$value = struct.get(").append(f.javaName()).append("$ELEM, base$ + ")
+                                .append(f.javaName()).append("$OFFSET));\n");
+                    } else {
+                        readStmt(f.type(), "this." + f.javaName(), "base$ + " + f.javaName() + "$OFFSET", f, 0, out, ind);
+                    }
+                });
         b.append(in1).append("}\n").append(chunks).append('\n');
         add(b, in1, """
                 static %1$s read$(MemorySegment struct, long offset) {
@@ -221,6 +252,22 @@ final class RecordWriter {
                     if (pointer == null || pointer.address() == 0) return null;
                     long size = LAYOUT.byteSize();
                     return from(pointer.byteSize() >= size ? pointer : pointer.reinterpret(size));
+                }
+
+                /**
+                 * A {@link Pointer} to the struct at {@code address}, for a pointer field: nothing is read until
+                 * {@code get()}. {@code null} for {@code NULL}.
+                 */
+                public static Pointer<%2$s> pointer(MemorySegment address) {
+                    return Pointer.of(address, LAYOUT, %2$s::from);
+                }
+
+                /**
+                 * Copies this value into a struct allocated with {@code allocator}, and points to it: for a pointer
+                 * field ({@code .origin(point.toPointer(arena))}). The memory must outlive every use C makes of it.
+                 */
+                public Pointer<%2$s> toPointer(SegmentAllocator allocator) {
+                    return Pointer.of(toNative(allocator), LAYOUT, %2$s::from);
                 }
 
                 /** Allocates a struct with {@code allocator} and writes this value into it. */
@@ -274,8 +321,14 @@ final class RecordWriter {
                 """);
         chunks.setLength(0);
         perField(s, b, in1, chunks, "private void write$%d(MemorySegment struct, long offset$, SegmentAllocator allocator)",
-                "write$%d(struct, offset$, allocator);", "", (f, out, ind) ->
-                        writeStmt(f.type(), "this." + f.javaName(), "offset$ + " + f.javaName() + "$OFFSET", f, 0, out, ind));
+                "write$%d(struct, offset$, allocator);", "", (f, out, ind) -> {
+                    if (rawEnum(f)) {                                       // the C value, known to the enum or not
+                        out.append(ind).append("struct.set(").append(f.javaName()).append("$ELEM, offset$ + ")
+                                .append(f.javaName()).append("$OFFSET, this.").append(f.javaName()).append("$value);\n");
+                    } else {
+                        writeStmt(f.type(), "this." + f.javaName(), "offset$ + " + f.javaName() + "$OFFSET", f, 0, out, ind);
+                    }
+                });
         b.append(in1).append("}\n").append(chunks);
 
         emitValueMethods(s, b, in1);
@@ -334,6 +387,17 @@ final class RecordWriter {
         }
     }
 
+    /** A field of an enum type (not an array of them): it keeps its C value too, which the enum may not know. */
+    private static boolean rawEnum(Field f) {
+        return f.type() instanceof EnumT;
+    }
+
+    /** Whether the getXValue() and xValue(int) accessors of enum field f clash with no other field's. */
+    private static boolean valueAccessors(StructInfo s, Field f) {
+        String name = f.javaName() + "Value";
+        return s.fields.stream().noneMatch(o -> o.javaName().equals(name) || getter(o).equals(getter(f) + "Value"));
+    }
+
     /** The getter of a field: x -> getX(), seeds -> getSeeds() (booleans too: active -> getActive()). */
     static String getter(Field f) {
         return "get" + Character.toUpperCase(f.javaName().charAt(0)) + f.javaName().substring(1);
@@ -354,7 +418,8 @@ final class RecordWriter {
         perField(s, b, in1, chunks, "private boolean equals$%d(" + s.recordName + " that$)",
                 "if (!equals$%d(that$)) return false;", "return true;", (f, out, ind) -> {
                     String j = f.javaName(), a = "this." + j, o = "that$." + j;
-                    String cond = f.type() instanceof Prim p
+                    String cond = rawEnum(f) ? a + "$value != " + o + "$value"
+                            : f.type() instanceof Prim p
                             ? switch (p.layout().carrier().getName()) {
                                 case "double" -> "Double.compare(" + a + ", " + o + ") != 0";
                                 case "float" -> "Float.compare(" + a + ", " + o + ") != 0";
@@ -371,7 +436,8 @@ final class RecordWriter {
         b.append(in2).append("int h = 0;\n");
         chunks.setLength(0);
         perField(s, b, in1, chunks, "private int hashCode$%d(int h)", "h = hashCode$%d(h);", "return h;", (f, out, ind) -> {
-            String hash = f.type() instanceof Prim p ? box(p.layout().carrier()) + ".hashCode(this." + f.javaName() + ")"
+            String hash = rawEnum(f) ? "Integer.hashCode(this." + f.javaName() + "$value)"
+                    : f.type() instanceof Prim p ? box(p.layout().carrier()) + ".hashCode(this." + f.javaName() + ")"
                     : "java.util.Objects.hashCode(this." + f.javaName() + ")";
             out.append(ind).append("h = 31 * h + ").append(hash).append(";\n");
         });
@@ -384,7 +450,10 @@ final class RecordWriter {
         chunks.setLength(0);
         perField(s, b, in1, chunks, "private void toString$%d(StringBuilder sb)", "toString$%d(sb);", "", (f, out, ind) ->
                 out.append(ind).append("sb.append(\"").append(s.fields.indexOf(f) == 0 ? "" : ", ").append(f.javaName())
-                        .append("=\").append(this.").append(f.javaName()).append(");\n"));
+                        .append("=\").append(").append(rawEnum(f)                      // an unknown C value: the number
+                                ? "this." + f.javaName() + " != null || this." + f.javaName() + "$value == 0 ? String.valueOf(this."
+                                + f.javaName() + ") : String.valueOf(this." + f.javaName() + "$value)"
+                                : "this." + f.javaName()).append(");\n"));
         b.append(in2).append("return sb.append(']').toString();\n");
         b.append(in1).append("}\n").append(chunks);
     }
@@ -397,13 +466,40 @@ final class RecordWriter {
                 public static final class Builder {
 
                 """, s.recordName);
-        for (Field f : s.fields) b.append(in2).append("private ").append(javaType(f.type(), false)).append(' ').append(f.javaName()).append(";\n");
+        for (Field f : s.fields) {
+            b.append(in2).append("private ").append(javaType(f.type(), false)).append(' ').append(f.javaName()).append(";\n");
+            if (rawEnum(f)) b.append(in2).append("private int ").append(f.javaName()).append("$value;\n");
+        }
         add(b, in2, """
 
                 private Builder() {
                 }
                 """);
         for (Field f : s.fields) {
+            if (rawEnum(f)) {
+                String j = f.javaName(), e = ((EnumT) f.type()).info().javaName;
+                add(b, in2, """
+
+                        /** {@code %1$s} */
+                        public Builder %2$s(%3$s %2$s) {
+                            this.%2$s = %2$s;
+                            this.%2$s$value = %2$s == null ? 0 : %2$s.value();
+                            return this;
+                        }
+                        """, cDecl(f), j, e);
+                if (valueAccessors(s, f)) {
+                    add(b, in2, """
+
+                            /** Sets {@code %1$s} by its C value, which may be one that {@link %3$s} has no constant for. */
+                            public Builder %2$sValue(int value) {
+                                this.%2$s = %3$s.ofOrNull(value);
+                                this.%2$s$value = value;
+                                return this;
+                            }
+                            """, cDecl(f), j, e);
+                }
+                continue;
+            }
             add(b, in2, """
 
                     /** {@code %s}%s */
@@ -434,7 +530,7 @@ final class RecordWriter {
         }
         String r = dims.isEmpty() ? "" : " (at most " + String.join(" x ", dims) + " elements)";
         if (t instanceof Str s) r += " (at most " + (s.size() - 1) + " UTF-8 bytes)";
-        if (t instanceof Ptr p && !p.raw) r += " ({@code null} for {@code NULL})";
+        if (t instanceof Ptr || t instanceof Handle) r += " ({@code null} for {@code NULL})";
         return r;
     }
 
@@ -443,11 +539,12 @@ final class RecordWriter {
             case Prim p -> boxed ? box(p.layout().carrier()) : p.layout().carrier().getName();
             case EnumT e -> e.info().javaName;
             case ByValue v -> v.target().ref();
-            case Ptr p -> p.raw ? "MemorySegment" : p.target.ref();
+            case Ptr p -> "Pointer<" + p.target.ref() + ">";
             case RawPtr r -> "MemorySegment";
             case Bytes x -> "MemorySegment";
             case Str x -> "String";
             case Arr a -> "List<" + javaType(a.elem(), true) + ">";
+            case Handle h -> h.info().javaName;
         };
     }
 
@@ -488,12 +585,12 @@ final class RecordWriter {
             case Prim p -> "struct.get(" + j + "$ELEM, " + off + ")";
             case EnumT e -> e.info().javaName + ".ofOrNull(struct.get(" + j + "$ELEM, " + off + "))";
             case ByValue v -> v.target().ref() + ".read$(struct, " + off + ")";
-            case Ptr p when !p.raw -> p.target.ref() + ".fromPointer(struct.get(" + j + "$ELEM, " + off + "))";
-            case Ptr p -> "struct.get(" + j + "$ELEM, " + off + ")";
+            case Ptr p -> p.target.ref() + ".pointer(struct.get(" + j + "$ELEM, " + off + "))";
             case RawPtr r -> "struct.get(" + j + "$ELEM, " + off + ")";
             case Bytes x -> "RecordSupport.copyOf(struct, " + off + ", " + j + "$ELEM)";
             case Str s -> "RecordSupport.readString(struct, " + off + ", " + s.size() + ")";
             case Arr a -> throw new IllegalStateException("arrays are read with readStmt");
+            case Handle h -> h.info().javaName + ".of(struct.get(" + j + "$ELEM, " + off + "))";
         };
     }
 
@@ -524,12 +621,12 @@ final class RecordWriter {
                     .append(", RecordSupport.enumValue(").append(val).append("));\n");
             case ByValue v -> b.append(in).append("RecordSupport.write(").append(val).append(", struct, ").append(off)
                     .append(", allocator);\n");
-            case Ptr p when !p.raw -> b.append(in).append("struct.set(").append(j).append("$ELEM, ").append(off)
-                    .append(", RecordSupport.pointerTo(").append(val).append(", allocator));\n");
             case Ptr p -> b.append(in).append("struct.set(").append(j).append("$ELEM, ").append(off)
-                    .append(", RecordSupport.orNull(").append(val).append("));\n");
+                    .append(", Pointer.addressOf(").append(val).append("));\n");
             case RawPtr r -> b.append(in).append("struct.set(").append(j).append("$ELEM, ").append(off)
                     .append(", RecordSupport.orNull(").append(val).append("));\n");
+            case Handle h -> b.append(in).append("struct.set(").append(j).append("$ELEM, ").append(off)
+                    .append(", ").append(base).append(".runtime.NativeHandle.addressOf(").append(val).append("));\n");
             case Bytes x -> b.append(in).append("RecordSupport.copyInto(").append(val).append(", struct, ")
                     .append(off).append(", ").append(j).append("$ELEM.byteSize());\n");
             case Str s -> b.append(in).append("RecordSupport.writeString(").append(val).append(", struct, ")

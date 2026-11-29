@@ -31,7 +31,8 @@ public enum Health implements NativeEnum {
             case 0 -> GREEN;
             case 1 -> YELLOW;
             case 2 -> RED;
-            default -> throw new IllegalArgumentException("no Health constant has the value " + value);
+            default -> throw new IllegalArgumentException("no Health constant has the value " + value
+                    + " (a provider newer than these bindings? regenerate them from its headers)");
         };
     }
 

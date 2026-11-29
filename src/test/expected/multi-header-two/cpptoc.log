@@ -5,4 +5,4 @@ CppToC: 2 headers bridged to Java, 3 more converted to C (used by them), 0 inclu
   converted inventory_types.hpp        for Crate, CrateState (used by inventory.hpp): 1 struct, 1 enum, 1 constant/macro
   converted units.hpp                  for CURRENCY_LEN (used by pricing/pricing.hpp): 2 constant/macros
   (3 other headers in [include] not used)
-  safe wrapper: 3 functions, 6 layout probes, includes [inventory.hpp, pricing/pricing.hpp]; 0 with C linkage also declared in the C views (8 file(s) changed)
+  safe wrapper: 3 functions, 6 layout probes, includes [inventory.hpp, pricing/pricing.hpp]; 0 with C linkage also declared in the C views (9 file(s) changed)

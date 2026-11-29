@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    A provider whose library needs other libraries of its own (see build-provider.sh): the generator finds them in
+    lib/, puts them into the jar, and the API loads them, each before the ones that need it, on its first call.
+    Nothing here lists them.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>io.nativeffm.samples</groupId>
+    <artifactId>telemetry-bindings</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+
+    <properties>
+        <maven.compiler.release>25</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>io.nativeffm</groupId>
+                <artifactId>native-to-ffm-bindings-generator</artifactId>
+                <version>1.0.0-SNAPSHOT</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>generate</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <!-- include/telemetry.hpp, lib/libtelemetry.so and the two libraries it needs -->
+                    <providerDir>${project.basedir}</providerDir>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

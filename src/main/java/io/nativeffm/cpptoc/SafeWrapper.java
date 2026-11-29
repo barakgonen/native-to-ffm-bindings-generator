@@ -55,12 +55,13 @@ final class SafeWrapper {
                  *   - const references to numbers and enums are passed by value.
                  *   - F's return value is stored in *result (if result is not NULL); there is no result parameter for void.
                  *   - after a failure, %slast_error_*() describe it, until the next failing call on the same thread.
+                 *   - %slast_errno() is errno as F left it (F is called with errno 0), until the next call on the thread.
                  * The line "@wraps <declaration>" above each function names the provider function it wraps.
                  */
                 #ifndef %s
                 #define %s
 
-                """.formatted(tr.baseName, bridgedNames(), p, p, guard, guard));
+                """.formatted(tr.baseName, bridgedNames(), p, p, p, guard, guard));
         for (Header u : tr.selection.roots()) b.append("#include \"").append(Translation.cHeaderName(u.rel)).append("\"\n");
         b.append("""
 
@@ -78,13 +79,22 @@ final class SafeWrapper {
                 const char *%1$slast_error_type(void);
                 const char *%1$slast_error_message(void);
 
+                /* errno as the last provider function called on the calling thread left it (0: it did not set it). */
+                int %1$slast_errno(void);
+
                 """.formatted(p));
+        StringBuilder decls = new StringBuilder();
         for (Fn f : fns) {
-            b.append(condOpen(f.conds));
-            b.append("/** @wraps ").append(wraps(f).replace("*/", "* /")).append(" */\n");
-            b.append("int ").append(f.safeName).append('(').append(safeParams(f, true)).append(");\n");
-            b.append(condClose(f.conds)).append('\n');
+            decls.append(condOpen(f.conds));
+            decls.append("/** @wraps ").append(wraps(f).replace("*/", "* /")).append(" */\n");
+            decls.append("int ").append(f.safeName).append('(').append(safeParams(f, true)).append(");\n");
+            decls.append(condClose(f.conds)).append('\n');
         }
+        boolean bool = fns.stream().anyMatch(f -> safeParams(f, true).matches("(?s).*\\bbool\\b.*"));
+        if (bool && tr.selection.roots().stream().noneMatch(u -> u.needsStdbool)) {   // the C views do not include it
+            b.insert(b.indexOf("\n#ifdef __cplusplus"), "#include <stdbool.h>\n");
+        }
+        b.append(decls);
         if (!probed.isEmpty()) {
             b.append("""
                     /* Layout probes: write sizeof, alignof and each field's offset (declaration order) as the C++ compiler
@@ -133,6 +143,7 @@ final class SafeWrapper {
             b.append(what.equals("function") ? "" : "\n").append("SAFE_API const char* ").append(p).append("last_error_")
                     .append(what).append("(void) noexcept {\n    return safe_detail::error_").append(what).append(".c_str();\n}\n");
         }
+        b.append("\nSAFE_API int ").append(p).append("last_errno(void) noexcept {\n    return safe_detail::last_errno;\n}\n");
         for (Fn f : fns) wrapper(b, f);
         for (StructDef s : probed) probe(b, s);
         return b.toString();
@@ -144,6 +155,7 @@ final class SafeWrapper {
         if (!f.ns.isEmpty()) b.append(f.ns.stream().map(x -> "namespace " + x + " {").collect(Collectors.joining(" "))).append("\n\n");
         b.append("// ").append(wraps(f)).append('\n');
         b.append("SAFE_API int ").append(f.safeName).append('(').append(safeParams(f, false)).append(") noexcept {\n");
+        b.append("    safe_detail::last_errno = 0;\n");
         String fname = '"' + f.qualified() + '"';
         for (Param p : f.params) {
             String what = p.byValueStruct ? "passed by value" : p.ref && !p.constRefValue ? "a C++ reference"
@@ -157,17 +169,21 @@ final class SafeWrapper {
         for (Param p : f.params) args.add((p.byValueStruct || p.ref && !p.constRefValue ? "*" : "") + p.name);
         String call = "::" + f.qualified() + "(" + args + ")";
         b.append("    try {\n");
+        b.append("        errno = 0;\n");
         if (hasResult(f)) {
             String r = resultName(f);
             b.append("        auto&& r$ = ").append(call).append(";\n");
+            b.append("        safe_detail::last_errno = errno;\n");
             b.append("        if (").append(r).append(" != nullptr) *").append(r).append(" = ")
                     .append(f.ret.ref() ? "&r$" : "r$").append(";\n");
         } else {
             b.append("        ").append(call).append(";\n");
+            b.append("        safe_detail::last_errno = errno;\n");
         }
         b.append("""
                         return SAFE_OK;
                     } catch (...) {
+                        safe_detail::last_errno = errno;
                         return safe_detail::caught(%s);
                     }
                 }
@@ -176,6 +192,51 @@ final class SafeWrapper {
             b.append("\n").append("} ".repeat(f.ns.size()).strip()).append("  // namespace ").append(String.join("::", f.ns)).append('\n');
         }
         b.append(condClose(f.conds));
+    }
+
+    /**
+     * &lt;name&gt;_layouts.cpp: a program that prints every probed struct's layout as the C++ compiler sees it, one line
+     * per struct ("Point size=16 align=8 x=0 y=8"). The build compiles and runs it, and RecordGen compares it with the
+     * C views' layouts (jextract's), so a difference stops the build instead of the first call. It only includes the
+     * provider's headers: no provider code is linked or run.
+     */
+    String layouts(List<StructDef> probed, List<StructDef> sizedOnly) {
+        StringBuilder b = new StringBuilder("""
+                // %s_layouts.cpp - the struct layouts of %s as the C++ compiler sees them, generated by CppToC. Do not edit.
+                //
+                // Prints one line per struct: "<C name> size=<sizeof> align=<alignof> <field>=<offsetof> ..." (without the
+                // offsets for a struct with #if inside, whose fields depend on defines). The build compiles and runs it,
+                // and compares the lines with the layouts of the C views (jextract's): a difference stops the build. It
+                // includes the provider's headers only: no provider code is linked or run.
+                """.formatted(tr.baseName, bridgedNames()));
+        for (Header u : tr.selection.roots()) b.append("#include \"").append(u.rel).append("\"\n");
+        b.append("""
+
+                #include <cstddef>
+                #include <cstdio>
+
+                #pragma GCC diagnostic ignored "-Winvalid-offsetof"
+
+                int main() {
+                """);
+        for (StructDef s : probed) {
+            b.append(condOpen(s.conds));
+            b.append("    std::printf(\"%s size=%lld align=%lld\", \"").append(s.cName).append("\", static_cast<long long>(sizeof(")
+                    .append(s.cppName).append(")), static_cast<long long>(alignof(").append(s.cppName).append(")));\n");
+            for (String field : s.fields) {
+                b.append("    std::printf(\" %s=%lld\", \"").append(field).append("\", static_cast<long long>(offsetof(")
+                        .append(s.cppName).append(", ").append(field).append(")));\n");
+            }
+            b.append("    std::printf(\"\\n\");\n");
+            b.append(condClose(s.conds));
+        }
+        for (StructDef s : sizedOnly) {
+            b.append(condOpen(s.conds));
+            b.append("    std::printf(\"%s size=%lld align=%lld\\n\", \"").append(s.cName).append("\", static_cast<long long>(sizeof(")
+                    .append(s.cppName).append(")), static_cast<long long>(alignof(").append(s.cppName).append(")));\n");
+            b.append(condClose(s.conds));
+        }
+        return b.append("    return 0;\n}\n").toString();
     }
 
     /** safe_layout_S: sizeof, alignof and each field's offsetof, as the C++ compiler sees them. */

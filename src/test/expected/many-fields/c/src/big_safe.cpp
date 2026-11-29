@@ -10,6 +10,7 @@
 
 #include "api.h"
 
+#include <cerrno>
 #include <cstddef>
 #include <cstdio>
 #include <exception>
@@ -36,6 +37,10 @@
 namespace safe_detail {
 
 thread_local std::string error_function, error_type, error_message;
+
+// errno as the last provider function called on this thread left it: each wrapper sets errno to 0 before the call
+// and keeps it right after, before anything else (the JVM, too) can change it. 0 when the call did not set it.
+thread_local int last_errno = 0;
 
 int fail(int code, const char* function, const char* type, const char* message) noexcept {
     try {
@@ -138,45 +143,65 @@ SAFE_API const char* safe_last_error_message(void) noexcept {
     return safe_detail::error_message.c_str();
 }
 
+SAFE_API int safe_last_errno(void) noexcept {
+    return safe_detail::last_errno;
+}
+
 // double big_sum(const Big *b)
 SAFE_API int safe_big_sum(const Big *b, double *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::big_sum(b);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("big_sum");
     }
 }
 
 // void big_fill(Big *out, int seed)
 SAFE_API int safe_big_fill(Big *out, int seed) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         ::big_fill(out, seed);
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("big_fill");
     }
 }
 
 // Big big_make(int seed)
 SAFE_API int safe_big_make(int seed, Big *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::big_make(seed);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("big_make");
     }
 }
 
 // int big_bump(Big *b)
 SAFE_API int safe_big_bump(Big *b, int *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::big_bump(b);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("big_bump");
     }
 }

@@ -23,13 +23,11 @@ import java.util.Objects;
  * with {@link SafeWrapper#runWithErrorHandler}. If the handler returns, the method returns 0, {@code false}
  * or {@code null}.
  * <p>
- * Loading this class compares every struct layout with the C++ compiler's ({@link SafeWrapper#verifyLayouts()}).
+ * The native libraries load by themselves, in the background, on the first call (the constants do not need
+ * them); that first call also compares every struct layout with the C++ compiler's
+ * ({@link SafeWrapper#verifyLayouts()}).
  */
 public final class SensorApi {
-
-    static {
-        SafeCalls.load();                   // loads the libraries, checks the struct layouts: once
-    }
 
     private SensorApi() {
     }
@@ -42,6 +40,7 @@ public final class SensorApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static void sensor(Struct0T in, double[] out) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
@@ -64,6 +63,7 @@ public final class SensorApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static double sensorTotal(double[] weights) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
@@ -87,6 +87,7 @@ public final class SensorApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static void sensorScale(double[] v, double factor) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
@@ -109,6 +110,7 @@ public final class SensorApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static CrealT sensorSpectrum(double re, double im) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
@@ -131,6 +133,7 @@ public final class SensorApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static boolean sensorValid(Struct0T in) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
@@ -154,11 +157,11 @@ public final class SensorApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static void sensorSummary(NativeArray<Struct0T> sensors, Struct1T summary) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
-            SegmentAllocator sensors$pointees = RecordSupport.allocatorOf(sensors, "sensors");
-            int status$ = gen.ffi.sensor_safe_h.safe_sensor_summary(RecordSupport.arrayArg(sensors, 4, "sensors"), RecordSupport.valueIn(summary, Struct1T.LAYOUT, arena$, sensors$pointees));
+            int status$ = gen.ffi.sensor_safe_h.safe_sensor_summary(RecordSupport.arrayArg(sensors, 4, "sensors"), RecordSupport.valueIn(summary, Struct1T.LAYOUT, arena$, arena$));
             if (status$ != 0) {
                 SafeCalls.fail(status$, "sensorlib::sensor_summary");
                 return;
@@ -172,21 +175,22 @@ public final class SensorApi {
      * Calls {@snippet lang=c : void sensorlib::sensor_summary(const struct0_T sensors[4], struct1_T *summary) }
      * through the safe wrapper ({@code safe_sensor_summary}): failures go to the error handler.
      * @param sensors Java-managed native memory, passed to the function as is (not copied); must hold at least 4 elements
-     * @param summary copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct)
+     * @param summary copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct); {@link Ref#none()} passes {@code NULL}, for a function that takes it as an optional output; not null
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static void sensorSummary(NativeArray<Struct0T> sensors, Ref<Struct1T> summary) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
-            SegmentAllocator sensors$pointees = RecordSupport.allocatorOf(sensors, "sensors");
-            MemorySegment summary$ = RecordSupport.inOut(summary, Struct1T.LAYOUT, arena$, sensors$pointees);
+            boolean summary$on = RecordSupport.output(summary, "summary", false);
+            MemorySegment summary$ = summary$on ? RecordSupport.inOut(summary, Struct1T.LAYOUT, arena$, arena$) : MemorySegment.NULL;
             int status$ = gen.ffi.sensor_safe_h.safe_sensor_summary(RecordSupport.arrayArg(sensors, 4, "sensors"), summary$);
             if (status$ != 0) {
                 SafeCalls.fail(status$, "sensorlib::sensor_summary");
                 return;
             }
-            summary.set(Struct1T.from(summary$));
+            if (summary$on) summary.set(Struct1T.from(summary$));
         } finally {
             arena$.release(mark$);
         }
@@ -198,6 +202,7 @@ public final class SensorApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static void sensorInitialize() {
+        SafeCalls.ready();
         int status$ = gen.ffi.sensor_safe_h.safe_sensor_initialize();
         if (status$ != 0) {
             SafeCalls.fail(status$, "sensorlib::sensor_initialize");
@@ -211,6 +216,7 @@ public final class SensorApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static void sensorTerminate() {
+        SafeCalls.ready();
         int status$ = gen.ffi.sensor_safe_h.safe_sensor_terminate();
         if (status$ != 0) {
             SafeCalls.fail(status$, "sensorlib::sensor_terminate");

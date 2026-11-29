@@ -53,7 +53,8 @@ final class EnumWriter {
                      */
                     public static %3$s of(int value) {
                         return switch (value) {
-                %5$s            default -> throw new IllegalArgumentException("no %3$s constant has the value " + value);
+                %5$s            default -> throw new IllegalArgumentException("no %3$s constant has the value " + value
+                                    + " (a provider newer than these bindings? regenerate them from its headers)");
                         };
                     }
 

@@ -36,8 +36,16 @@ final class Jextract {
         try (URLClassLoader loader = new URLClassLoader(new URL[]{classDir.toUri().toURL()}, Jextract.class.getClassLoader());
              Stream<Path> files = Files.list(pkgDir)) {
             Map<String, Class<?>> others = new LinkedHashMap<>();
-            for (Path f : files.filter(f -> f.toString().endsWith(".java") && !f.getFileName().toString().contains("$"))
-                    .sorted().toList()) {
+            List<Path> all = files.filter(f -> f.toString().endsWith(".java")).sorted().toList();
+            for (Path f : all) {                                  // function pointer classes: safe_f$cb, Callback
+                String simple = f.getFileName().toString().replaceFirst("\\.java$", "");
+                try {
+                    jx.recordFunctionPointer(pkg, simple, Class.forName(pkg + "." + simple, false, loader));
+                } catch (Throwable t) {
+                    // not loadable: reported below for the classes that matter
+                }
+            }
+            for (Path f : all.stream().filter(f -> !f.getFileName().toString().contains("$")).toList()) {
                 String simple = f.getFileName().toString().replaceFirst("\\.java$", "");
                 Class<?> c;
                 try {
@@ -95,6 +103,26 @@ final class Jextract {
 
     /** A primitive layout constant of a header class (C_INT, int32_t, ...) and its Java carrier. */
     record Cell(String layoutExpr, Class<?> carrier) {}
+
+    /**
+     * A function pointer class jextract generated (for a typedef, or for a parameter: safe_f$cb): className, with
+     * a nested interface Function whose apply method has these parameter and result types, and
+     * allocate(Function, Arena), which makes an upcall stub.
+     */
+    record FnPtr(String className, List<Class<?>> params, Class<?> result) {}
+
+    final Map<String, FnPtr> fnPtrs = new LinkedHashMap<>();
+
+    private void recordFunctionPointer(String pkg, String simple, Class<?> c) {
+        for (Class<?> n : c.getDeclaredClasses()) {
+            if (!n.isInterface() || !n.getSimpleName().equals("Function")) continue;
+            for (Method m : n.getMethods()) {
+                if (m.getName().equals("apply")) {
+                    fnPtrs.put(simple, new FnPtr(pkg + "." + simple, List.of(m.getParameterTypes()), m.getReturnType()));
+                }
+            }
+        }
+    }
 
     private final Map<String, List<Method>> methods = new LinkedHashMap<>();
     private final Map<String, Cell> layouts = new LinkedHashMap<>();

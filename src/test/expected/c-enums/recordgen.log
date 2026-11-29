@@ -1,1 +1,2 @@
-RecordGen: wrote 1 classes, 3 enums, EApi (1 function), SafeWrapper, NativeLibraries (e, e_safe; E_LIBRARY_DIR) to <out>/c-enums/java/gen/{api,types,runtime,internal}
+RecordGen: 1 struct layout matches the C++ compiler's
+RecordGen: wrote 1 classes, 3 enums, EApi (1 function), SafeWrapper, NativeLibraryLoader (libe.so, libe_safe.so; E_LIBRARY_DIR) to <out>/c-enums/java/gen/{api,types,runtime,internal}

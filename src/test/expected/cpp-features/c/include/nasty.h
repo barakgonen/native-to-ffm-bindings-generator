@@ -45,8 +45,6 @@ typedef struct {
         int asInt;
         float asFloat;
     };
-    unsigned flags : 3;
-    unsigned more : 5;
     Vec2 where[Vec2_DIM];
     void (*callback)(int, const Vec2*);
     _Alignas(16) double aligned;
@@ -63,6 +61,8 @@ struct Node {
     Kind kind;
     Node* next;
 };
+
+typedef struct Bits Bits;   /* opaque in C: has bit-fields (flags, more) */
 
 typedef struct Engine Engine;   /* opaque in C: has virtual functions */
 
@@ -84,6 +84,7 @@ typedef Vec2 Vector;
 /* nasty::origin() has C++ linkage, so it is not declared here: call safe_origin() in nasty_safe.h */
 /* nasty::describe() has C++ linkage, so it is not declared here: call safe_describe() in nasty_safe.h */
 /* nasty::createEngine() has C++ linkage, so it is not declared here: call safe_createEngine() in nasty_safe.h */
+/* nasty::bitFlags() has C++ linkage, so it is not declared here: call safe_bitFlags() in nasty_safe.h */
 /* nasty::destroyEngine() has C++ linkage, so it is not declared here: call safe_destroyEngine() in nasty_safe.h */
 /* nasty::runEngine() has C++ linkage, so it is not declared here: call safe_runEngine() in nasty_safe.h */
 /* nasty::mix() has C++ linkage, so it is not declared here: call safe_mix() in nasty_safe.h */

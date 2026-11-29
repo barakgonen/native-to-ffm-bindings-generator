@@ -10,6 +10,7 @@
 
 #include "nasty.hpp"
 
+#include <cerrno>
 #include <cstddef>
 #include <cstdio>
 #include <exception>
@@ -36,6 +37,10 @@
 namespace safe_detail {
 
 thread_local std::string error_function, error_type, error_message;
+
+// errno as the last provider function called on this thread left it: each wrapper sets errno to 0 before the call
+// and keeps it right after, before anything else (the JVM, too) can change it. 0 when the call did not set it.
+thread_local int last_errno = 0;
 
 int fail(int code, const char* function, const char* type, const char* message) noexcept {
     try {
@@ -138,16 +143,24 @@ SAFE_API const char* safe_last_error_message(void) noexcept {
     return safe_detail::error_message.c_str();
 }
 
+SAFE_API int safe_last_errno(void) noexcept {
+    return safe_detail::last_errno;
+}
+
 namespace nasty {
 
 // int nasty::sum(const int* values, std::size_t count)
 SAFE_API int safe_sum(const int *values, std::size_t count, int *result) noexcept {
+    safe_detail::last_errno = 0;
     if (values == nullptr) return safe_detail::null_argument("nasty::sum", "values", "an array");
     try {
+        errno = 0;
         auto&& r$ = ::nasty::sum(values, count);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::sum");
     }
 }
@@ -158,13 +171,17 @@ namespace nasty {
 
 // Vec2 nasty::add(Vec2 a, const Vec2& b)
 SAFE_API int safe_add(const Vec2 *a, const Vec2 *b, Vec2 *result) noexcept {
+    safe_detail::last_errno = 0;
     if (a == nullptr) return safe_detail::null_argument("nasty::add", "a", "passed by value");
     if (b == nullptr) return safe_detail::null_argument("nasty::add", "b", "a C++ reference");
     try {
+        errno = 0;
         auto&& r$ = ::nasty::add(*a, *b);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::add");
     }
 }
@@ -175,11 +192,15 @@ namespace nasty {
 
 // Vec2& nasty::origin()
 SAFE_API int safe_origin(Vec2 **result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty::origin();
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = &r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::origin");
     }
 }
@@ -190,12 +211,16 @@ namespace nasty {
 
 // const char* nasty::describe(const Item& item)
 SAFE_API int safe_describe(const Item *item, const char **result) noexcept {
+    safe_detail::last_errno = 0;
     if (item == nullptr) return safe_detail::null_argument("nasty::describe", "item", "a C++ reference");
     try {
+        errno = 0;
         auto&& r$ = ::nasty::describe(*item);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::describe");
     }
 }
@@ -206,12 +231,35 @@ namespace nasty {
 
 // Engine* nasty::createEngine(int kind)
 SAFE_API int safe_createEngine(int kind, Engine **result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty::createEngine(kind);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::createEngine");
+    }
+}
+
+}  // namespace nasty
+
+namespace nasty {
+
+// unsigned nasty::bitFlags(const Bits* bits)
+SAFE_API int safe_bitFlags(const Bits *bits, unsigned *result) noexcept {
+    safe_detail::last_errno = 0;
+    try {
+        errno = 0;
+        auto&& r$ = ::nasty::bitFlags(bits);
+        safe_detail::last_errno = errno;
+        if (result != nullptr) *result = r$;
+        return SAFE_OK;
+    } catch (...) {
+        safe_detail::last_errno = errno;
+        return safe_detail::caught("nasty::bitFlags");
     }
 }
 
@@ -221,10 +269,14 @@ namespace nasty {
 
 // void nasty::destroyEngine(Engine* engine)
 SAFE_API int safe_destroyEngine(Engine *engine) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         ::nasty::destroyEngine(engine);
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::destroyEngine");
     }
 }
@@ -235,11 +287,15 @@ namespace nasty {
 
 // void nasty::runEngine(Engine& engine)
 SAFE_API int safe_runEngine(Engine *engine) noexcept {
+    safe_detail::last_errno = 0;
     if (engine == nullptr) return safe_detail::null_argument("nasty::runEngine", "engine", "a C++ reference");
     try {
+        errno = 0;
         ::nasty::runEngine(*engine);
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::runEngine");
     }
 }
@@ -250,11 +306,15 @@ namespace nasty {
 
 // Color nasty::mix(Color a, const Color& b)
 SAFE_API int safe_mix(Color a, const Color b, Color *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty::mix(a, b);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::mix");
     }
 }
@@ -265,11 +325,15 @@ namespace nasty {
 
 // Small nasty::shrink(Small s)
 SAFE_API int safe_shrink(Small s, Small *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty::shrink(s);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::shrink");
     }
 }
@@ -280,11 +344,15 @@ namespace nasty {
 
 // bool nasty::isActive(const Item* item)
 SAFE_API int safe_isActive(const Item *item, bool *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty::isActive(item);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::isActive");
     }
 }
@@ -295,12 +363,16 @@ namespace nasty {
 
 // double nasty::area(const Vec2& v)
 SAFE_API int safe_area(const Vec2 *v, double *result) noexcept {
+    safe_detail::last_errno = 0;
     if (v == nullptr) return safe_detail::null_argument("nasty::area", "v", "a C++ reference");
     try {
+        errno = 0;
         auto&& r$ = ::nasty::area(*v);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::area");
     }
 }
@@ -311,12 +383,16 @@ namespace nasty {
 
 // double nasty::area(const Item& item)
 SAFE_API int safe_area_2(const Item *item, double *result) noexcept {
+    safe_detail::last_errno = 0;
     if (item == nullptr) return safe_detail::null_argument("nasty::area", "item", "a C++ reference");
     try {
+        errno = 0;
         auto&& r$ = ::nasty::area(*item);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::area");
     }
 }
@@ -327,12 +403,16 @@ namespace nasty {
 
 // double nasty::oldArea(const Vec2& v)
 SAFE_API int safe_oldArea(const Vec2 *v, double *result) noexcept {
+    safe_detail::last_errno = 0;
     if (v == nullptr) return safe_detail::null_argument("nasty::oldArea", "v", "a C++ reference");
     try {
+        errno = 0;
         auto&& r$ = ::nasty::oldArea(*v);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::oldArea");
     }
 }
@@ -343,12 +423,16 @@ namespace nasty {
 
 // int nasty::countItems(const Item* items, int n)
 SAFE_API int safe_countItems(const Item *items, int n, int *result) noexcept {
+    safe_detail::last_errno = 0;
     if (items == nullptr) return safe_detail::null_argument("nasty::countItems", "items", "an array");
     try {
+        errno = 0;
         auto&& r$ = ::nasty::countItems(items, n);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::countItems");
     }
 }
@@ -359,11 +443,15 @@ namespace nasty {
 
 // int nasty::twice(int x)
 SAFE_API int safe_twice(int x, int *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty::twice(x);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::twice");
     }
 }
@@ -374,11 +462,15 @@ namespace nasty {
 
 // void nasty::forEach(const Item* items, int n, Callback cb, void* user)
 SAFE_API int safe_forEach(const Item *items, int n, Callback cb, void *user) noexcept {
+    safe_detail::last_errno = 0;
     if (items == nullptr) return safe_detail::null_argument("nasty::forEach", "items", "an array");
     try {
+        errno = 0;
         ::nasty::forEach(items, n, cb, user);
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::forEach");
     }
 }
@@ -389,10 +481,14 @@ namespace nasty {
 
 // void nasty::withCallback(void (*cb)(int, const Vec2&))
 SAFE_API int safe_withCallback(void (*cb)(int, const Vec2 &)) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         ::nasty::withCallback(cb);
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::withCallback");
     }
 }
@@ -403,11 +499,15 @@ namespace nasty {
 
 // int nasty::clampInt(int v, const int& lo, const int& hi)
 SAFE_API int safe_clampInt(int v, const int lo, const int hi, int *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty::clampInt(v, lo, hi);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::clampInt");
     }
 }
@@ -418,10 +518,14 @@ namespace nasty {
 
 // void nasty::fill(Item items[MAX_ITEMS])
 SAFE_API int safe_fill(Item items[MAX_ITEMS]) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         ::nasty::fill(items);
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::fill");
     }
 }
@@ -432,11 +536,15 @@ namespace nasty {
 
 // int* nasty::counters()
 SAFE_API int safe_counters(int **result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty::counters();
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::counters");
     }
 }
@@ -447,11 +555,15 @@ namespace nasty {
 
 // Mode nasty::toggle(Mode m)
 SAFE_API int safe_toggle(Mode m, Mode *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty::toggle(m);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::toggle");
     }
 }
@@ -462,12 +574,16 @@ namespace nasty {
 
 // double nasty::length(Vector v)
 SAFE_API int safe_length(const Vector *v, double *result) noexcept {
+    safe_detail::last_errno = 0;
     if (v == nullptr) return safe_detail::null_argument("nasty::length", "v", "passed by value");
     try {
+        errno = 0;
         auto&& r$ = ::nasty::length(*v);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::length");
     }
 }
@@ -478,11 +594,15 @@ namespace nasty {
 
 // Status nasty::check(int arg1)
 SAFE_API int safe_check(int arg1, Status *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty::check(arg1);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::check");
     }
 }
@@ -493,11 +613,15 @@ namespace nasty { namespace detail {
 
 // int nasty::detail::secret(int x)
 SAFE_API int safe_secret(int x, int *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty::detail::secret(x);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty::detail::secret");
     }
 }
@@ -506,45 +630,61 @@ SAFE_API int safe_secret(int x, int *result) noexcept {
 
 // int nasty_c_init(nasty::Item* item)
 SAFE_API int safe_nasty_c_init(nasty::Item *item, int *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty_c_init(item);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty_c_init");
     }
 }
 
 // int nasty_c_version()
 SAFE_API int safe_nasty_c_version(int *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty_c_version();
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty_c_version");
     }
 }
 
 // int nasty_c_count()
 SAFE_API int safe_nasty_c_count(int *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty_c_count();
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty_c_count");
     }
 }
 
 // double nasty_c_scale(const nasty::Vec2& v, double factor)
 SAFE_API int safe_nasty_c_scale(const nasty::Vec2 *v, double factor, double *result) noexcept {
+    safe_detail::last_errno = 0;
     if (v == nullptr) return safe_detail::null_argument("nasty_c_scale", "v", "a C++ reference");
     try {
+        errno = 0;
         auto&& r$ = ::nasty_c_scale(*v, factor);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty_c_scale");
     }
 }
@@ -552,11 +692,15 @@ SAFE_API int safe_nasty_c_scale(const nasty::Vec2 *v, double factor, double *res
 #if (defined(NASTY_LEGACY_API))
 // int nasty_legacy_only()
 SAFE_API int safe_nasty_legacy_only(int *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty_legacy_only();
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty_legacy_only");
     }
 }
@@ -565,11 +709,15 @@ SAFE_API int safe_nasty_legacy_only(int *result) noexcept {
 #if !(defined(NASTY_LEGACY_API))
 // int nasty_current_only()
 SAFE_API int safe_nasty_current_only(int *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::nasty_current_only();
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("nasty_current_only");
     }
 }

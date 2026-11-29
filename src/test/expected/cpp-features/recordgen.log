@@ -1,4 +1,4 @@
+RecordGen: 3 struct layouts match the C++ compiler's
 warning: cannot read the layout of Item: java.lang.ExceptionInInitializerError
-warning: Node.next: pointer to Node closes a cycle, kept as MemorySegment (use Node.fromPointer)
-warning: nasty.h: type Item not found in the jextract output
-RecordGen: wrote 3 classes, 4 enums, NastyApi (29 functions, 5 constants), SafeWrapper, NativeLibraries (nasty, nasty_safe; NASTY_LIBRARY_DIR) to <out>/cpp-features/java/gen/{api,types,runtime,internal}
+warning: nasty.h: type Item not found in the jextract output: Java gets it as a handle, not a value class
+RecordGen: wrote 3 classes, 4 enums, 6 handles, NastyApi (30 functions, 5 constants), SafeWrapper, NativeLibraryLoader (libnasty.so, libnasty_safe.so; NASTY_LIBRARY_DIR) to <out>/cpp-features/java/gen/{api,types,runtime,internal}

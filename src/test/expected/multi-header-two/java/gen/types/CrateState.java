@@ -31,7 +31,8 @@ public enum CrateState implements NativeEnum {
             case 0 -> EMPTY;
             case 1 -> PARTIAL;
             case 2 -> FULL;
-            default -> throw new IllegalArgumentException("no CrateState constant has the value " + value);
+            default -> throw new IllegalArgumentException("no CrateState constant has the value " + value
+                    + " (a provider newer than these bindings? regenerate them from its headers)");
         };
     }
 

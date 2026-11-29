@@ -147,11 +147,14 @@ final class TypeParser extends HeaderPass {
         s.isUnion = s.kw.equals("union");
         s.typedefForm = typedefForm;
         s.outer = outer;
-        int i = skipAttributes(sig(kw + 1));
+        int i = sig(kw + 1);
+        layoutAttributes(s, i, skipAttributes(i));                   // struct __attribute__((packed)) S, struct alignas(8) S
+        i = skipAttributes(i);
         if (t(i).ident() && !t(i).is("final")) {
             s.tag = t(i).text();
             i = sig(i + 1);
         }
+        layoutAttributes(s, i, skipAttributes(i));
         i = skipAttributes(i);
         if (t(i).is("final")) i = sig(i + 1);
         if (t(i).is(":")) {
@@ -162,6 +165,9 @@ final class TypeParser extends HeaderPass {
         s.close = skipBalanced(i) - 1;
         s.cppName = qualified(outer, s.tag != null ? s.tag : "$anonymous");   // nested types need it
         members(s, s.open + 1, s.close - 1, s.kw.equals("class") ? "private" : "public", s.e, s);
+        if (!s.bitfields.isEmpty() && s.opaque == null) {           // Java could not read or write them
+            s.opaque = "has bit-fields (" + String.join(", ", s.bitfields) + ")";
+        }
         int j = s.close + 1, depth = 0;
         while (j < h.n && !(depth == 0 && t(j).is(";"))) {
             if (t(j).is("(") || t(j).is("[") || t(j).is("{")) depth++;
@@ -171,6 +177,7 @@ final class TypeParser extends HeaderPass {
         s.semi = j;
         s.declFrom = s.close + 1;
         s.declTo = j - 1;
+        layoutAttributes(s, sig(s.close + 1), skipAttributes(sig(s.close + 1)));   // } __attribute__((packed));
         List<String> names = declaratorNames(s.declFrom, s.declTo);
         if (typedefForm) {
             s.cName = s.tag != null && names.contains(s.tag) ? s.tag : !names.isEmpty() ? names.get(0) : s.tag;
@@ -218,6 +225,10 @@ final class TypeParser extends HeaderPass {
         for (int i = from; i <= to + 1; i++) {
             Tok x = i <= to ? t(i) : new Tok(K.PUNCT, ",", 0, 0);
             if (x.kind() == K.COMMENT) continue;
+            if (i <= to && skipAttributes(i) > sig(i)) {              // } __attribute__((packed)) name;
+                i = skipAttributes(i) - 1;
+                continue;
+            }
             if (x.is("(") || x.is("[") || x.is("{")) depth++;
             else if (x.is(")") || x.is("]") || x.is("}")) depth--;
             else if (x.ident() && (depth == 0 || t(i - 1).is("*") || t(i - 1).is("("))) last = i;
@@ -496,7 +507,10 @@ final class TypeParser extends HeaderPass {
                 i = close;
                 continue;
             }
-            if (x.is(":") && depth == 0) bitfield = true;
+            if (x.is(":") && depth == 0) {
+                bitfield = true;
+                if (last >= 0 && !PRIM_WORDS.contains(t(last).text())) s.bitfields.add(t(last).text());  // not int : 0;
+            }
             if (x.is("{") || x.is("=")) {                            // default member initializer
                 int j = x.is("{") ? skipBalanced(i) : i;
                 if (x.is("=")) {
@@ -524,6 +538,31 @@ final class TypeParser extends HeaderPass {
                 groupFrom = i + 1;
                 last = -1;
                 bitfield = false;
+            }
+        }
+    }
+
+    /**
+     * The layout attributes among the attribute groups in [from, to): __attribute__((packed)), aligned(N),
+     * alignas(N), [[gnu::packed]], __declspec(align(N)). The C view keeps them (as GNU attributes, which jextract
+     * reads too), so the C and C++ layouts agree.
+     */
+    void layoutAttributes(StructDef s, int from, int to) {
+        String text = h.src.substring(t(from).start(), from < to ? t(prevSig(to)).end() : t(from).start());
+        if (text.isBlank()) return;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "\\b(?:__)?packed(?:__)?\\b|\\b(?:__)?aligned(?:__)?\\s*\\(([^()]*)\\)|\\b(?:alignas|_Alignas)\\s*\\(([^()]*)\\)"
+                        + "|\\balign\\s*\\(([^()]*)\\)|(\\b(?:__)?aligned(?:__)?\\b)").matcher(text);
+        while (m.find()) {
+            String arg = m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3);
+            if (m.group(4) != null) {
+                s.layoutAttrs.add("aligned");                           // the largest alignment of the target
+            } else if (arg == null) {
+                s.layoutAttrs.add("packed");
+            } else {
+                String a = arg.strip();
+                boolean value = a.matches("[0-9]+") || a.matches("[A-Z_][A-Z0-9_]*");    // a number or a macro
+                s.layoutAttrs.add("aligned(" + (value ? a : "__alignof__(" + a + ")") + ")");
             }
         }
     }
@@ -562,6 +601,7 @@ final class TypeParser extends HeaderPass {
             if (h.is("class")) e.replace.put(m0, "struct");
             members(inner, inner.open + 1, inner.close - 1, h.is("class") ? "private" : "public", e, top);
             if (inner.opaque != null && s.opaque == null) s.opaque = inner.opaque;
+            s.bitfields.addAll(inner.bitfields);
             s.typeRanges.addAll(inner.typeRanges);
             s.exprRanges.addAll(inner.exprRanges);
             int semi = inner.close + 1;

@@ -1,0 +1,37 @@
+{
+  "safePrefix": "safe_",
+  "headers": [
+    {
+      "file": "config.h",
+      "javaClass": "ConfigApi",
+      "types": ["Config"],
+      "functions": ["safe_apply"],
+      "constants": {}
+    }
+  ],
+  "structs": [
+    {
+      "name": "Config",
+      "fields": [
+        {"name": "version", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int version"},
+        {"name": "extra", "type": "long long", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "long long extra"},
+        {"name": "flags", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int flags"}
+      ]
+    }
+  ],
+  "opaques": [],
+  "enums": [],
+  "probes": [],
+  "functions": [
+    {
+      "safe": "safe_apply",
+      "provider": "apply",
+      "decl": "int apply(const Config& c)",
+      "if": null,
+      "result": {"type": "int", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "c", "type": "Config", "ptr": 1, "const": true, "char": false, "fn": false, "ref": true, "byValue": false, "array": null}
+      ]
+    }
+  ]
+}

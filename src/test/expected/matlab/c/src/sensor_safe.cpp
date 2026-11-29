@@ -12,6 +12,7 @@
 #include "sensor_initialize.h"
 #include "sensor_terminate.h"
 
+#include <cerrno>
 #include <cstddef>
 #include <cstdio>
 #include <exception>
@@ -38,6 +39,10 @@
 namespace safe_detail {
 
 thread_local std::string error_function, error_type, error_message;
+
+// errno as the last provider function called on this thread left it: each wrapper sets errno to 0 before the call
+// and keeps it right after, before anything else (the JVM, too) can change it. 0 when the call did not set it.
+thread_local int last_errno = 0;
 
 int fail(int code, const char* function, const char* type, const char* message) noexcept {
     try {
@@ -140,14 +145,22 @@ SAFE_API const char* safe_last_error_message(void) noexcept {
     return safe_detail::error_message.c_str();
 }
 
+SAFE_API int safe_last_errno(void) noexcept {
+    return safe_detail::last_errno;
+}
+
 namespace sensorlib {
 
 // void sensorlib::sensor(const struct0_T *in, double out[3])
 SAFE_API int safe_sensor(const struct0_T *in, double out[3]) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         ::sensorlib::sensor(in, out);
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("sensorlib::sensor");
     }
 }
@@ -158,11 +171,15 @@ namespace sensorlib {
 
 // double sensorlib::sensor_total(const double weights[1000])
 SAFE_API int safe_sensor_total(const double weights[1000], double *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::sensorlib::sensor_total(weights);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("sensorlib::sensor_total");
     }
 }
@@ -173,10 +190,14 @@ namespace sensorlib {
 
 // void sensorlib::sensor_scale(double v[3], double factor)
 SAFE_API int safe_sensor_scale(double v[3], double factor) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         ::sensorlib::sensor_scale(v, factor);
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("sensorlib::sensor_scale");
     }
 }
@@ -187,11 +208,15 @@ namespace sensorlib {
 
 // creal_T sensorlib::sensor_spectrum(double re, double im)
 SAFE_API int safe_sensor_spectrum(double re, double im, creal_T *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::sensorlib::sensor_spectrum(re, im);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("sensorlib::sensor_spectrum");
     }
 }
@@ -202,11 +227,15 @@ namespace sensorlib {
 
 // boolean_T sensorlib::sensor_valid(const struct0_T *in)
 SAFE_API int safe_sensor_valid(const struct0_T *in, boolean_T *result) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         auto&& r$ = ::sensorlib::sensor_valid(in);
+        safe_detail::last_errno = errno;
         if (result != nullptr) *result = r$;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("sensorlib::sensor_valid");
     }
 }
@@ -217,10 +246,14 @@ namespace sensorlib {
 
 // void sensorlib::sensor_summary(const struct0_T sensors[4], struct1_T *summary)
 SAFE_API int safe_sensor_summary(const struct0_T sensors[4], struct1_T *summary) noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         ::sensorlib::sensor_summary(sensors, summary);
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("sensorlib::sensor_summary");
     }
 }
@@ -231,10 +264,14 @@ namespace sensorlib {
 
 // void sensorlib::sensor_initialize()
 SAFE_API int safe_sensor_initialize() noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         ::sensorlib::sensor_initialize();
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("sensorlib::sensor_initialize");
     }
 }
@@ -245,10 +282,14 @@ namespace sensorlib {
 
 // void sensorlib::sensor_terminate()
 SAFE_API int safe_sensor_terminate() noexcept {
+    safe_detail::last_errno = 0;
     try {
+        errno = 0;
         ::sensorlib::sensor_terminate();
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("sensorlib::sensor_terminate");
     }
 }

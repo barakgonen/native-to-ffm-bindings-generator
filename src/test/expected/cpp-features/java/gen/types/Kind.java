@@ -29,7 +29,8 @@ public enum Kind implements NativeEnum {
         return switch (value) {
             case 0 -> LEAF;
             case 1 -> BRANCH;
-            default -> throw new IllegalArgumentException("no Kind constant has the value " + value);
+            default -> throw new IllegalArgumentException("no Kind constant has the value " + value
+                    + " (a provider newer than these bindings? regenerate them from its headers)");
         };
     }
 

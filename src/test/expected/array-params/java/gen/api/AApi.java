@@ -23,7 +23,9 @@ import java.util.Objects;
  * with {@link SafeWrapper#runWithErrorHandler}. If the handler returns, the method returns 0, {@code false}
  * or {@code null}.
  * <p>
- * Loading this class compares every struct layout with the C++ compiler's ({@link SafeWrapper#verifyLayouts()}).
+ * The native libraries load by themselves, in the background, on the first call (the constants do not need
+ * them); that first call also compares every struct layout with the C++ compiler's
+ * ({@link SafeWrapper#verifyLayouts()}).
  */
 public final class AApi {
 
@@ -31,10 +33,6 @@ public final class AApi {
     public static final int REGISTRY_CAPACITY = 1000;
     /** {@code #define REGISTRY_FULL -1} */
     public static final int REGISTRY_FULL = -1;
-
-    static {
-        SafeCalls.load();                   // loads the libraries, checks the struct layouts: once
-    }
 
     private AApi() {
     }
@@ -47,11 +45,10 @@ public final class AApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static int addCamera(NativeArray<Camera> camera, NativeArray<Camera> cameras) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
-            SegmentAllocator camera$pointees = RecordSupport.allocatorOf(camera, "camera");
-            SegmentAllocator cameras$pointees = RecordSupport.allocatorOf(cameras, "cameras");
             MemorySegment result$ = arena$.allocate(gen.ffi.a_safe_h.C_INT);
             int status$ = gen.ffi.a_safe_h.safe_add_camera(RecordSupport.arrayArg(camera, 1000, "camera"), RecordSupport.arrayArg(cameras, 1000, "cameras"), result$);
             if (status$ != 0) {
@@ -71,10 +68,10 @@ public final class AApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static int registryInit(NativeArray<Camera> cameras, int n) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
-            SegmentAllocator cameras$pointees = RecordSupport.allocatorOf(cameras, "cameras");
             MemorySegment result$ = arena$.allocate(gen.ffi.a_safe_h.C_INT);
             int status$ = gen.ffi.a_safe_h.safe_registry_init(RecordSupport.arrayArg(cameras, -1, "cameras"), n, result$);
             if (status$ != 0) {

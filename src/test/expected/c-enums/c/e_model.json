@@ -23,6 +23,7 @@
       ]
     }
   ],
+  "opaques": [],
   "enums": [
     {
       "name": "Color",

@@ -11,13 +11,16 @@ import java.util.Map;
  * its fields' types, every enum, and every wrapper function as the safe wrapper header declares it. RecordGen gets struct
  * layouts and the downcall methods from jextract, and everything else from here.
  */
-record Model(String safePrefix, List<Header> headers, List<Struct> structs, List<Enum> enums, List<String> probes,
-             List<Function> functions) {
+record Model(String safePrefix, List<Header> headers, List<Struct> structs, List<Opaque> opaques, List<Enum> enums,
+             List<String> probes, List<Function> functions) {
 
     /** A bridged header: its Java class (functions and constants) and the types it defines (a class each). */
     record Header(String file, String javaClass, List<String> types, List<String> functions, Map<String, Long> constants) {}
 
     record Struct(String name, List<Field> fields) {}
+
+    /** A struct or class C sees only through pointers; reason: why (virtual functions, bit-fields, ...). */
+    record Opaque(String name, String reason) {}
 
     /** A data member; anon: the fields of an anonymous struct or union member, else null. decl: C, for javadoc. */
     record Field(String name, Type type, String decl, List<Field> anon) {}
@@ -38,7 +41,16 @@ record Model(String safePrefix, List<Header> headers, List<Struct> structs, List
      * pointers, const references to numbers values); ref / byValue: how the provider declares it. array: the
      * element count of an array parameter, -1 if unknown, null if it is not an array.
      */
-    record Param(String name, Type type, boolean ref, boolean byValue, Long array) {}
+    record Param(String name, Type type, boolean ref, boolean byValue, Long array, Signature sig) {}
+
+    /**
+     * A callback's signature: name, the typedef that names the function pointer type (null for one declared in
+     * place); result null for void; each parameter with its name ("arg0" if it has none) and whether the provider
+     * declares it as a C++ reference.
+     */
+    record Signature(String name, Type result, List<SigParam> params) {}
+
+    record SigParam(String name, Type type, boolean ref) {}
 
     Struct struct(String name) {
         return structs.stream().filter(s -> s.name().equals(name)).findFirst().orElse(null);
@@ -55,6 +67,8 @@ record Model(String safePrefix, List<Header> headers, List<Struct> structs, List
                             strings(x.get("functions")), longs(x.get("constants")));
                 }).toList(),
                 list(m.get("structs")).stream().map(s -> new Struct((String) obj(s).get("name"), fields(obj(s).get("fields")))).toList(),
+                list(m.getOrDefault("opaques", List.of())).stream()
+                        .map(o -> new Opaque((String) obj(o).get("name"), (String) obj(o).get("reason"))).toList(),
                 list(m.get("enums")).stream().map(e -> {
                     Map<String, Object> x = obj(e);
                     return new Enum((String) x.get("name"), strings(x.get("names")), list(x.get("constants")).stream()
@@ -68,7 +82,8 @@ record Model(String safePrefix, List<Header> headers, List<Struct> structs, List
                             list(x.get("params")).stream().map(p -> {
                                 Map<String, Object> y = obj(p);
                                 return new Param((String) y.get("name"), type(y), (Boolean) y.get("ref"),
-                                        (Boolean) y.get("byValue"), (Long) y.get("array"));
+                                        (Boolean) y.get("byValue"), (Long) y.get("array"),
+                                        y.get("sig") == null ? null : signature(obj(y.get("sig"))));
                             }).toList());
                 }).toList());
     }
@@ -79,6 +94,12 @@ record Model(String safePrefix, List<Header> headers, List<Struct> structs, List
             return new Field((String) x.get("name"), type(x), (String) x.get("decl"),
                     x.containsKey("anon") ? fields(x.get("anon")) : null);
         }).toList();
+    }
+
+    private static Signature signature(Map<String, Object> x) {
+        return new Signature((String) x.get("name"), x.get("result") == null ? null : type(obj(x.get("result"))),
+                list(x.get("params")).stream().map(p -> new SigParam((String) obj(p).get("name"), type(obj(p)),
+                        (Boolean) obj(p).get("ref"))).toList());
     }
 
     private static Type type(Map<String, Object> x) {

@@ -55,6 +55,7 @@
       ]
     }
   ],
+  "opaques": [],
   "enums": [
     {
       "name": "Health",

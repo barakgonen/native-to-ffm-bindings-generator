@@ -1,0 +1,1 @@
+Camera size=16 align=8 id=0 weight=8

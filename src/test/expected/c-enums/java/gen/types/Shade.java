@@ -29,7 +29,8 @@ public enum Shade implements NativeEnum {
         return switch (value) {
             case 0 -> DARK;
             case 1 -> LIGHT;
-            default -> throw new IllegalArgumentException("no Shade constant has the value " + value);
+            default -> throw new IllegalArgumentException("no Shade constant has the value " + value
+                    + " (a provider newer than these bindings? regenerate them from its headers)");
         };
     }
 

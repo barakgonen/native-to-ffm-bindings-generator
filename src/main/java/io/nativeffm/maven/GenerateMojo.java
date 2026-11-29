@@ -3,6 +3,8 @@ package io.nativeffm.maven;
 import io.nativeffm.cpptoc.BuildSafeLib;
 import io.nativeffm.cpptoc.CppToC;
 import io.nativeffm.cpptoc.Fail;
+import io.nativeffm.elf.ElfFile;
+import io.nativeffm.elf.LoadOrder;
 import io.nativeffm.recordgen.GenException;
 import io.nativeffm.recordgen.RecordGen;
 import org.apache.maven.model.Resource;
@@ -109,16 +111,28 @@ public class GenerateMojo extends AbstractMojo {
     private File providerLibraryDir;
 
     /**
-     * The provider library's name, without "lib" and ".so": devreg for libdevreg.so. Default: the one lib*.so file in
-     * {@code providerLibraryDir} (other than the {@code providerRuntimeLibraries}); with several, the build stops and
-     * names them.
+     * The provider library's name, without "lib" and ".so": devreg for libdevreg.so. Default: the lib*.so file in
+     * {@code providerLibraryDir} that no other library there needs (its dependencies, symbolic links to them and
+     * linker scripts do not count); with several such libraries, the build stops and names them.
+     * <p>
+     * The libraries it needs are found by themselves: its DT_NEEDED entries, and theirs, that are in
+     * {@code providerLibraryDir} (or in a folder its $ORIGIN RUNPATH names) are bundled and loaded before it, each
+     * after the ones it needs. What it needs from the system (libc, libstdc++...) is left to the system.
      */
     @Parameter
     private String providerLibrary;
 
     /**
-     * Other libraries of the provider that its library needs at run time, without "lib" and ".so", in load order:
-     * bundled with it (see {@code bundleNativeLibraries}) and loaded before it. Default: none.
+     * More folders where the libraries the provider library needs are, if the provider ships them elsewhere than next
+     * to it (lib/thirdparty/, say). Default: none (its own folder, and the folders its $ORIGIN RUNPATH names).
+     */
+    @Parameter
+    private List<File> providerLibrarySearchDirs = new ArrayList<>();
+
+    /**
+     * Libraries of the provider that no DT_NEEDED entry names, because the provider library loads them itself (with
+     * dlopen): their names without "lib" and ".so", in load order. Bundled, with what they need, and loaded before
+     * the provider library. Default: none.
      */
     @Parameter
     private List<String> providerRuntimeLibraries = new ArrayList<>();
@@ -169,14 +183,23 @@ public class GenerateMojo extends AbstractMojo {
     private boolean generateModuleInfo;
 
     /**
-     * Puts the native libraries into the jar: {@code providerRuntimeLibraries}, the provider library and the safe
-     * wrapper library, in {@code <basePackage>/native/linux-<arch>/} with a {@code libraries.txt} that gives their
-     * load order. At run time the API copies them into a private temporary folder and loads them from there. With
+     * Puts the native libraries into the jar: the provider library with the libraries it needs from its folder, and
+     * the safe wrapper library, in {@code <basePackage>/native/linux-<arch>/} with a {@code libraries.txt} that gives
+     * their load order (each after the ones it needs, the safe wrapper's last). At run time the API copies them into a private temporary folder and loads them from there. With
      * false, the API loads them from the folders they are in now ({@code providerLibraryDir},
      * {@code safeWrapperLibraryDir}). Either way, {@code libraryDirVariable} can name another folder at run time.
      */
     @Parameter(defaultValue = "true")
     private boolean bundleNativeLibraries;
+
+    /**
+     * Whether the native libraries load by themselves, on the first call into the API (the default). false: the
+     * application loads them, with {@code NativeLibraries.load()} or {@code NativeLibraries.load(folder)} (in
+     * {@code <basePackage>.runtime}), and a call into the API before that is an IllegalStateException. Either way, an
+     * application can choose at run time: {@code -D<basePackage>.autoLoadNativeLibraries=true|false}.
+     */
+    @Parameter(property = "native-to-ffm.autoLoadNativeLibraries", defaultValue = "true")
+    private boolean autoLoadNativeLibraries;
 
     /**
      * Additional files to put into the jar with the native libraries: configuration files, licences, data the provider
@@ -237,6 +260,22 @@ public class GenerateMojo extends AbstractMojo {
     private File safeWrapperLibraryDir;
 
     /**
+     * Macros the provider's headers need, each {@code NAME} or {@code NAME=value} (VENDOR_LINUX, API_LEVEL=3): given to
+     * the C++ compiler that builds the safe wrapper and to jextract, so both read the headers the same way. Default:
+     * none.
+     */
+    @Parameter
+    private List<String> providerDefines = new ArrayList<>();
+
+    /**
+     * More options for the C++ compiler that builds the safe wrapper, after the defaults ({@code -std=c++17 -O2}):
+     * {@code -std=c++20}, {@code -D_GLIBCXX_USE_CXX11_ABI=0} (a provider built with the old libstdc++ ABI),
+     * {@code -static-libstdc++}. Default: none.
+     */
+    @Parameter
+    private List<String> safeWrapperCompilerOptions = new ArrayList<>();
+
+    /**
      * The C++ compiler that builds the safe wrapper: the family the provider library was built with (GCC or Clang).
      * Default: $CXX, else c++.
      */
@@ -249,6 +288,14 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = "jextract.executable", defaultValue = "jextract")
     private String jextractExecutable;
 
+    /**
+     * Regenerates even when nothing it is generated from has changed. By default the goal skips the generation when
+     * the headers, the libraries, the additional files, the configuration, the plugin, the JDK and jextract are the
+     * same as for the last generation, and its output is as it left it.
+     */
+    @Parameter(property = "native-to-ffm.force", defaultValue = "false")
+    private boolean force;
+
     /** Skips the generation (and adds no source folders). */
     @Parameter(property = "native-to-ffm.skip", defaultValue = "false")
     private boolean skip;
@@ -256,10 +303,20 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(defaultValue = "${project}", readonly = true, required = true)
     private MavenProject project;
 
-    /** The configuration with every default filled in. */
-    private record Settings(List<Path> includeDirs, Path libraryDir, String library, List<String> libraries,
-                            String basePackage, String moduleName, String name, String wrapperLibrary,
-                            Path wrapperLibraryDir, String libraryDirVariable) {
+    /** A native library to bundle and load: the name the dynamic linker knows it by, and its file now. */
+    private record Native(String name, Path file) {
+    }
+
+    /**
+     * The configuration with every default filled in. {@code natives}: in load order, the provider library's
+     * dependencies, the provider library, and the safe wrapper library last (built in step 2).
+     */
+    private record Settings(List<Path> includeDirs, Path libraryDir, List<Path> searchDirs, String library,
+                            Path libraryFile, List<Native> natives, String basePackage, String moduleName, String name,
+                            String wrapperLibrary, Path wrapperLibraryDir, String libraryDirVariable) {
+        List<String> libraryNames() {
+            return natives.stream().map(Native::name).toList();
+        }
     }
 
     @Override
@@ -272,62 +329,22 @@ public class GenerateMojo extends AbstractMojo {
             throw new MojoFailureException("native-to-ffm-bindings-generator runs on Linux only, not on "
                     + System.getProperty("os.name"));
         }
-        Log log = getLog();
         Path jextractOut = Path.of(path(jextractOutputDirectory)), apiOut = Path.of(path(apiOutputDirectory));
         try {
             Settings s = settings();
-            String ffmPackage = s.basePackage() + ".ffi";
-            String includes = String.join(",", s.includeDirs().stream().map(Path::toString).toList());
-            Map<String, Path> files = additionalFiles(s.libraries());
-
-            // 1. provider headers -> C views, safe wrapper source, model
-            CppToC.Result c = CppToC.run(args(
-                    "--include-dir", includes,
-                    "--headers=" + String.join(",", providerHeaders),
-                    "--exclude=" + String.join(",", providerHeaderExcludes),
-                    "--out", path(safeWrapperDirectory),
-                    "--name", s.name(),
-                    "--safe-prefix", safeWrapperPrefix,
-                    "--array-params=" + String.join(",", providerArrayParameters),
-                    "--exceptions=" + String.join(",", providerExceptions),
-                    "--exception-headers=" + String.join(",", providerExceptionHeaders)), log::info, log::warn);
-
-            // 2. safe wrapper -> its library, linked to the provider library (skipped when up to date)
-            String compiler = safeWrapperCompiler == null || safeWrapperCompiler.isBlank() ? null : safeWrapperCompiler;
-            BuildSafeLib.run(args(
-                    "--source", c.safeSource().toString(),
-                    "--include", includes,
-                    "--provider-lib-dir", s.libraryDir().toString(),
-                    "--provider-lib", s.library(),
-                    "--out", s.wrapperLibraryDir().toString(),
-                    "--name", s.wrapperLibrary(),
-                    compiler != null ? "--cxx" : null, compiler), log::info);
-
-            // 3. the native libraries -> the jar's resources (or not: the API loads them from their folders)
-            bundle(s, files);
-
-            // 4. safe wrapper header -> FFM bindings. No --library (and no --use-system-load-library): the API loads
-            //    the libraries by their full path (NativeLibraries), and the bindings find their functions with
-            //    SymbolLookup.loaderLookup()
-            deletePackage(apiOut, s.basePackage());
-            deletePackage(jextractOut, ffmPackage);
-            runJextract(List.of(jextractExecutable, "--output", jextractOut.toString(),
-                    "--target-package", ffmPackage, "-I", c.includeDir().toString(), c.safeHeader().toString()));
-
-            // 5. model + FFM bindings -> Java API
-            RecordGen.run(args(
-                    "--model", c.model().toString(),
-                    "--jextract", jextractOut.toString(),
-                    "--jextract-package", ffmPackage,
-                    "--package", s.basePackage(),
-                    "--out", apiOut.toString(),
-                    "--libraries=" + String.join(",", s.libraries()),
-                    "--library-dir-variable=" + s.libraryDirVariable(),
-                    bundleNativeLibraries ? null : "--library-dirs=" + String.join(",", libraryDirs(s)),
-                    "--files=" + String.join(",", files.keySet()),
-                    bundleNativeLibraries ? null : "--file-paths=" + String.join(",",
-                            files.values().stream().map(Path::toString).toList()),
-                    s.moduleName() != null ? "--module=" + s.moduleName() : null), log::info, log::warn);
+            Map<String, Path> files = additionalFiles(s.libraryNames());
+            Fingerprint.State state = new Fingerprint.State(stampFile(apiOut), inputs(s, files, apiOut, jextractOut),
+                    outputDirs(s, apiOut, jextractOut));
+            if (!force && state.upToDate()) {
+                getLog().info("up to date: the headers, libraries, additional files and configuration are as they were"
+                        + " for the last generation (-Dnative-to-ffm.force=true regenerates)");
+                logSystemFloor(s);
+                if (bundleNativeLibraries) addResources();
+            } else {
+                state.forget();
+                generate(s, files, apiOut, jextractOut);
+                state.record();
+            }
         } catch (Fail | GenException e) {
             throw new MojoFailureException(e.getMessage(), e);
         } catch (MojoFailureException e) {
@@ -337,6 +354,142 @@ public class GenerateMojo extends AbstractMojo {
         }
         project.addCompileSourceRoot(jextractOut.toString());
         project.addCompileSourceRoot(apiOut.toString());
+    }
+
+    /** The five steps: CppToC, BuildSafeLib, bundling, jextract, RecordGen. */
+    private void generate(Settings s, Map<String, Path> files, Path apiOut, Path jextractOut) throws Exception {
+        Log log = getLog();
+        String ffmPackage = s.basePackage() + ".ffi";
+        String includes = String.join(",", s.includeDirs().stream().map(Path::toString).toList());
+
+        // 1. provider headers -> C views, safe wrapper source, model
+        CppToC.Result c = CppToC.run(args(
+                "--include-dir", includes,
+                "--headers=" + String.join(",", providerHeaders),
+                "--exclude=" + String.join(",", providerHeaderExcludes),
+                "--out", path(safeWrapperDirectory),
+                "--name", s.name(),
+                "--safe-prefix", safeWrapperPrefix,
+                "--array-params=" + String.join(",", providerArrayParameters),
+                "--exceptions=" + String.join(",", providerExceptions),
+                "--exception-headers=" + String.join(",", providerExceptionHeaders)), log::info, log::warn);
+
+        // 2. safe wrapper -> its library, linked to the provider library (skipped when up to date); the layout
+        //    probe -> the C++ compiler's struct layouts, which RecordGen compares with jextract's
+        BuildSafeLib.run(concat(args(
+                "--source", c.safeSource().toString(),
+                "--layouts", c.layoutsSource().toString(),
+                "--include", includes,
+                "--provider-lib-dir", s.libraryFile().getParent().toString(),
+                "--provider-lib", s.library(),
+                "--provider-lib-file", s.libraryFile().getFileName().toString(),
+                "--rpath-link", String.join(",", s.searchDirs().stream().map(Path::toString).toList()),
+                "--out", s.wrapperLibraryDir().toString(),
+                "--name", s.wrapperLibrary(),
+                "--force", String.valueOf(force)), compilerOptions(), args(
+                compiler() != null ? "--cxx" : null, compiler())), log::info, log::warn);
+        Path layouts = BuildSafeLib.layoutsFile(s.wrapperLibraryDir(), c.layoutsSource());
+
+        // 3. the native libraries -> the jar's resources (or not: the API loads them from their folders)
+        String apiId = Fingerprint.ofApi(c.includeDir());
+        bundle(s, files, logSystemFloor(s), apiId);
+
+        // 4. safe wrapper header -> FFM bindings. No --library (and no --use-system-load-library): the API loads
+        //    the libraries by their full path (NativeLibraryLoader), and RecordGen points the bindings' symbol
+        //    lookup at the safe wrapper library alone (NativeLibraryLoader.SYMBOLS)
+        deletePackage(apiOut, s.basePackage());
+        deletePackage(jextractOut, ffmPackage);
+        List<String> jextract = new ArrayList<>(List.of(jextractExecutable, "--output", jextractOut.toString(),
+                "--target-package", ffmPackage, "-I", c.includeDir().toString()));
+        for (String d : providerDefines) if (!blank(d)) jextract.addAll(List.of("--define-macro", d.strip()));
+        jextract.add(c.safeHeader().toString());
+        runJextract(jextract);
+
+        // 5. model + FFM bindings -> Java API
+        RecordGen.run(args(
+                "--model", c.model().toString(),
+                "--jextract", jextractOut.toString(),
+                "--jextract-package", ffmPackage,
+                "--package", s.basePackage(),
+                "--out", apiOut.toString(),
+                "--libraries=" + String.join(",", s.libraryNames()),
+                "--library-dir-variable=" + s.libraryDirVariable(),
+                bundleNativeLibraries ? null : "--library-paths=" + String.join(",",
+                        s.natives().stream().map(n -> n.file().toString()).toList()),
+                "--files=" + String.join(",", files.keySet()),
+                bundleNativeLibraries ? null : "--file-paths=" + String.join(",",
+                        files.values().stream().map(Path::toString).toList()),
+                "--auto-load=" + autoLoadNativeLibraries,
+                "--api-id=" + apiId,
+                Files.isRegularFile(layouts) ? "--layouts=" + layouts : null,
+                s.moduleName() != null ? "--module=" + s.moduleName() : null), log::info, log::warn);
+    }
+
+    /** --cxx-option for each of safeWrapperCompilerOptions, and -D for each of providerDefines. */
+    private String[] compilerOptions() {
+        List<String> a = new ArrayList<>();
+        for (String d : providerDefines) if (!blank(d)) a.addAll(List.of("--cxx-option", "-D" + d.strip()));
+        for (String o : safeWrapperCompilerOptions) if (!blank(o)) a.addAll(List.of("--cxx-option", o.strip()));
+        return a.toArray(String[]::new);
+    }
+
+    private String compiler() {
+        return safeWrapperCompiler == null || safeWrapperCompiler.isBlank() ? null : safeWrapperCompiler;
+    }
+
+    /**
+     * The oldest system the libraries run on, from the symbol versions they need (DT_VERNEED): logged, and written
+     * into libraries.txt.
+     */
+    private Map<String, List<String>> logSystemFloor(Settings s) throws IOException, MojoFailureException {
+        List<ElfFile> elfs = new ArrayList<>();
+        for (Native n : s.natives()) {
+            if (Files.isRegularFile(n.file())) elfs.add(ElfFile.read(n.file()));
+        }
+        Map<String, List<String>> floor = LoadOrder.minimumSystem(elfs, new HashSet<>(s.libraryNames()));
+        if (!floor.isEmpty()) {
+            getLog().info("runs where the system has at least: " + LoadOrder.summarize(floor) + " (" + LoadOrder.describe(floor)
+                    + "; set by the build machine's compiler and libraries: build on the oldest Linux the application"
+                    + " runs on)");
+        }
+        return floor;
+    }
+
+    // ---- the up-to-date check
+
+    /** Where the last generation's fingerprints are: one file per API output folder (per execution). */
+    private Path stampFile(Path apiOut) {
+        return Path.of(project.getBuild().getDirectory(), "native-to-ffm", "generate-"
+                + Fingerprint.of(apiOut.toString()).substring(0, 12) + ".state");
+    }
+
+    /** Everything the output depends on: configuration, plugin, JDK, jextract, and the input files' contents. */
+    private String inputs(Settings s, Map<String, Path> files, Path apiOut, Path jextractOut) throws IOException {
+        Fingerprint f = new Fingerprint();
+        f.add("plugin", Fingerprint.ofCode(GenerateMojo.class));
+        f.add("java", Runtime.version().toString());
+        f.add("jextract", Fingerprint.ofExecutable(jextractExecutable));
+        String cxx = compiler() != null ? compiler() : System.getenv().getOrDefault("CXX", "c++");
+        f.add("compiler", BuildSafeLib.resolve(cxx));
+        f.add("settings", s.toString());
+        f.add("parameters", String.join("|", List.of(String.valueOf(providerHeaders), String.valueOf(providerHeaderExcludes),
+                String.valueOf(providerArrayParameters), String.valueOf(providerExceptions),
+                String.valueOf(providerExceptionHeaders), String.valueOf(providerDefines),
+                String.valueOf(safeWrapperCompilerOptions), safeWrapperPrefix, path(safeWrapperDirectory),
+                String.valueOf(bundleNativeLibraries), String.valueOf(autoLoadNativeLibraries), apiOut.toString(),
+                jextractOut.toString(), project.getBuild().getDirectory(), String.valueOf(files))));
+        for (Path d : s.includeDirs()) f.addTree("include", d);
+        for (Native n : s.natives().subList(0, s.natives().size() - 1)) f.addFile("library " + n.name(), n.file());
+        for (Map.Entry<String, Path> e : files.entrySet()) f.addFile("file " + e.getKey(), e.getValue());
+        return f.hex();
+    }
+
+    /** The folders the goal writes: the up-to-date check also makes sure they are as it left them. */
+    private List<Path> outputDirs(Settings s, Path apiOut, Path jextractOut) {
+        List<Path> dirs = new ArrayList<>(List.of(apiOut, jextractOut, Path.of(path(safeWrapperDirectory)),
+                s.wrapperLibraryDir()));
+        if (bundleNativeLibraries) dirs.add(resourcesRoot());
+        return dirs;
     }
 
     /** Fills in the defaults, checks what was set, and logs the result: what the build uses, and where from. */
@@ -360,54 +513,92 @@ public class GenerateMojo extends AbstractMojo {
             libraryDir = Stream.of(root.resolve("lib").resolve(platform()), root.resolve("lib"), root)
                     .filter(Files::isDirectory).findFirst().orElseThrow();
         }
-        String library = providerLibrary != null && !providerLibrary.isBlank() ? providerLibrary.strip() : findLibrary(libraryDir);
+        Path libraryFile = blank(providerLibrary) ? findLibrary(libraryDir) : namedLibrary(libraryDir, providerLibrary.strip());
+        String library = libraryFile.getFileName().toString().replaceFirst("^lib(.*?)\\.so(\\..*)?$", "$1");
 
-        List<String> libraries = new ArrayList<>(providerRuntimeLibraries);
-        libraries.add(library);
+        // the provider library and what it needs from its folder, in load order; the safe wrapper library last
+        List<Path> searchDirs = new ArrayList<>(List.of(libraryDir));
+        for (File d : providerLibrarySearchDirs) {
+            Path dir = Path.of(path(d));
+            if (!Files.isDirectory(dir)) throw new MojoFailureException("providerLibrarySearchDirs: no folder " + dir);
+            searchDirs.add(dir);
+        }
+        List<Path> roots = new ArrayList<>();
+        for (String r : providerRuntimeLibraries) {
+            Path f = libraryDir.resolve(fileName(r.strip()));
+            if (!Files.isRegularFile(f)) throw new MojoFailureException("providerRuntimeLibraries: no " + f);
+            roots.add(f);
+        }
+        roots.add(libraryFile);
+        LoadOrder.Result order;
+        try {
+            order = LoadOrder.resolve(roots, searchDirs, ElfFile.jvmMachine());
+        } catch (LoadOrder.Problem e) {
+            throw new MojoFailureException(e.getMessage());
+        }
+        List<Native> natives = new ArrayList<>();
+        for (LoadOrder.Library l : order.libraries()) natives.add(new Native(l.name(), l.file()));
         String wrapperLibrary = blank(safeWrapperLibrary) ? library + "_safe" : safeWrapperLibrary.strip();
-        libraries.add(wrapperLibrary);
+        Path wrapperLibraryDir = Path.of(path(safeWrapperLibraryDir != null ? safeWrapperLibraryDir
+                : new File(safeWrapperDirectory, "lib")));
+        natives.add(new Native(fileName(wrapperLibrary), wrapperLibraryDir.resolve(fileName(wrapperLibrary))));
 
         String base = blank(basePackage) ? defaultPackage(project.getGroupId(), library) : basePackage.strip();
         String module = !generateModuleInfo ? null : blank(moduleName) ? base : moduleName.strip();
         String name = blank(safeWrapperName) ? library.replaceAll("[^A-Za-z0-9_]", "_") : safeWrapperName.strip();
-        Path wrapperLibraryDir = Path.of(path(safeWrapperLibraryDir != null ? safeWrapperLibraryDir
-                : new File(safeWrapperDirectory, "lib")));
         String variable = blank(libraryDirVariable) ? RecordGen.defaultLibraryDirVariable(library) : libraryDirVariable.strip();
 
         Log log = getLog();
         log.info("provider headers: " + includeDirs.stream().map(Path::toString).toList()
                 + (providerHeaders.isEmpty() ? ", every header" + (providerHeaderExcludes.isEmpty() ? ""
                 : " but " + providerHeaderExcludes) : ", " + providerHeaders));
-        log.info("provider library: " + libraryDir.resolve(fileName(library))
-                + (providerLibrary == null ? " (the lib*.so in " + libraryDir.getFileName() + "/)" : "")
-                + (providerRuntimeLibraries.isEmpty() ? "" : ", after " + providerRuntimeLibraries));
+        log.info("provider library: " + libraryFile + (blank(providerLibrary) ? " (the lib*.so in "
+                + libraryDir.getFileName() + "/ that no other library there needs)" : ""));
+        log.info("native libraries, in load order: " + String.join(", ", natives.stream().map(Native::name).toList())
+                + (order.system().isEmpty() ? "" : "; from the system: " + String.join(", ", order.system().keySet())));
+        for (String w : order.warnings()) log.warn(w);
         log.info("Java API: " + base + ".api, .types, .runtime" + (blank(basePackage) ? " (basePackage default)" : "")
                 + (module != null ? ", module " + module : ", no module-info.java")
                 + (bundleNativeLibraries ? "; the libraries in the jar" : "; the libraries loaded from their folders")
+                + (autoLoadNativeLibraries ? ", loaded on the first call" : ", loaded by NativeLibraries.load()")
                 + ", " + variable + " to load them from another folder");
         log.info("safe wrapper: " + path(safeWrapperDirectory) + " (" + name + "_safe.h, " + name + "_safe.cpp), "
                 + wrapperLibraryDir.resolve(fileName(wrapperLibrary)));
-        return new Settings(includeDirs, libraryDir, library, libraries, base, module, name, wrapperLibrary,
-                wrapperLibraryDir, variable);
+        return new Settings(includeDirs, libraryDir, List.copyOf(searchDirs), library, libraryFile, List.copyOf(natives),
+                base, module, name, wrapperLibrary, wrapperLibraryDir, variable);
     }
 
-    /** The provider library in dir: its one lib*.so file, other than the runtime libraries. */
-    private String findLibrary(Path dir) throws IOException, MojoFailureException {
-        List<String> found;
-        try (Stream<Path> list = Files.list(dir)) {
-            found = list.filter(Files::isRegularFile).map(f -> f.getFileName().toString())
-                    .filter(f -> f.startsWith("lib") && f.endsWith(".so") && f.length() > 6)
-                    .map(f -> f.substring(3, f.length() - 3))
-                    .filter(n -> !providerRuntimeLibraries.contains(n)).sorted().toList();
-        }
-        if (found.size() == 1) return found.getFirst();
-        if (found.isEmpty()) {
+    /** The provider library in dir: the lib*.so file no other library there needs (other than the runtime libraries). */
+    private Path findLibrary(Path dir) throws IOException, MojoFailureException {
+        Set<String> exclude = new HashSet<>(providerRuntimeLibraries.stream().map(r -> fileName(r.strip())).toList());
+        List<Path> top = LoadOrder.topLibraries(dir, exclude);
+        if (top.size() == 1) return top.getFirst();
+        if (top.isEmpty()) {
             throw new MojoFailureException("no provider library (lib*.so) in " + dir + ": the library goes into"
                     + " providerDir/lib/" + platform() + "/ or providerDir/lib/ (or set providerLibraryDir)");
         }
-        throw new MojoFailureException("several libraries in " + dir + " (" + String.join(", ",
-                found.stream().map(GenerateMojo::fileName).toList()) + "): set providerLibrary to the one whose"
-                + " functions the headers declare, and the ones it needs in providerRuntimeLibraries");
+        throw new MojoFailureException("several libraries in " + dir + " that no other library there needs ("
+                + String.join(", ", top.stream().map(f -> f.getFileName().toString()).toList()) + "): set"
+                + " providerLibrary to the one whose functions the headers declare (the others, if it loads them"
+                + " itself, in providerRuntimeLibraries)");
+    }
+
+    /** providerLibrary foo: libfoo.so, or (an SDK that ships no unversioned link) its one libfoo.so.N file. */
+    private static Path namedLibrary(Path dir, String name) throws IOException, MojoFailureException {
+        Path plain = dir.resolve(fileName(name));
+        if (Files.isRegularFile(plain)) return plain;
+        List<Path> versioned;
+        try (Stream<Path> list = Files.list(dir)) {
+            versioned = list.filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().matches(java.util.regex.Pattern.quote("lib" + name + ".so.")
+                            + "[0-9][0-9.]*"))
+                    .sorted(Comparator.comparing((Path p) -> p.getFileName().toString().length())).toList();
+        }
+        Set<Path> real = new HashSet<>();
+        for (Path p : versioned) real.add(p.toRealPath());
+        if (real.size() == 1) return versioned.getFirst();                     // its shortest name: the SONAME, usually
+        throw new MojoFailureException("providerLibrary: no " + plain + (versioned.isEmpty() ? "" : " and several"
+                + " versions of it: " + versioned.stream().map(p -> p.getFileName().toString()).toList()));
     }
 
     /** com.example + devreg -> com.example.devreg, each part made a Java identifier (a-z, 0-9, _). */
@@ -437,7 +628,7 @@ public class GenerateMojo extends AbstractMojo {
      * folder/path-in-it.
      */
     private Map<String, Path> additionalFiles(List<String> libraries) throws IOException, MojoFailureException {
-        Set<String> libraryFiles = new HashSet<>(libraries.stream().map(GenerateMojo::fileName).toList());
+        Set<String> libraryFiles = new HashSet<>(libraries);
         Map<String, Path> files = new LinkedHashMap<>();
         List<String> entries = new ArrayList<>();
         for (String entry : additionalFiles) {
@@ -472,48 +663,50 @@ public class GenerateMojo extends AbstractMojo {
      * with libraries.txt (their load order), the additional files into .../native/files/, and adds that folder to the
      * project's resources.
      */
-    private void bundle(Settings s, Map<String, Path> additional) throws IOException, MojoFailureException {
-        List<String> libraries = s.libraries();
-        Path root = Path.of(project.getBuild().getDirectory(), "generated-resources", "native-to-ffm");
+    private void bundle(Settings s, Map<String, Path> additional, Map<String, List<String>> floor, String apiId)
+            throws IOException, MojoFailureException {
+        Path root = resourcesRoot();
         Path natives = root.resolve(s.basePackage().replace('.', '/')).resolve("native");
         Path dir = natives.resolve(platform()), filesDir = natives.resolve("files");
         deleteTree(dir);
         deleteTree(filesDir);
         if (!bundleNativeLibraries) return;
         Files.createDirectories(dir);
-        List<String> files = new ArrayList<>();
-        for (int i = 0; i < libraries.size(); i++) {
-            String file = fileName(libraries.get(i));                  // libdevreg.so
-            boolean wrapper = i == libraries.size() - 1;               // the provider's, then the safe wrapper's
-            Path from = (wrapper ? s.wrapperLibraryDir() : s.libraryDir()).resolve(file);
-            if (!Files.isRegularFile(from)) throw new MojoFailureException("bundleNativeLibraries: no " + from);
-            Files.copy(from, dir.resolve(file));
-            files.add(file);
+        for (Native n : s.natives()) {
+            // under the name the dynamic linker knows it by (its SONAME): a symbolic link is copied as its target
+            if (!Files.isRegularFile(n.file())) throw new MojoFailureException("bundleNativeLibraries: no " + n.file());
+            Files.copy(n.file(), dir.resolve(n.name()));
         }
-        Files.writeString(dir.resolve("libraries.txt"), "# load order\n" + String.join("\n", files) + "\n");
+        StringBuilder index = new StringBuilder("# load order: each library after the ones it needs\n");
+        index.append("# api ").append(apiId).append('\n');             // the API classes check it (merged jars)
+        floor.forEach((file, versions) -> index.append("# needs from the system: ").append(file).append(' ')
+                .append(String.join(", ", versions)).append(" or newer\n"));
+        index.append(String.join("\n", s.libraryNames())).append('\n');
+        Files.writeString(dir.resolve("libraries.txt"), index);
         for (Map.Entry<String, Path> f : additional.entrySet()) {
             Path to = filesDir.resolve(f.getKey());
             Files.createDirectories(to.getParent());
             Files.copy(f.getValue(), to);
         }
-        Resource resource = new Resource();
-        resource.setDirectory(root.toString());
-        project.addResource(resource);
-        getLog().info("bundled into the jar: " + root.relativize(dir) + "/" + files + (additional.isEmpty() ? ""
-                : ", and in " + root.relativize(filesDir) + "/: " + additional.keySet()));
+        addResources();
+        getLog().info("bundled into the jar: " + root.relativize(dir) + "/" + s.libraryNames() + (additional.isEmpty()
+                ? "" : ", and in " + root.relativize(filesDir) + "/: " + additional.keySet()));
     }
 
-    /** Each library's folder now: the provider's for all but the last, the safe wrapper's for the last. */
-    private static List<String> libraryDirs(Settings s) {
-        List<String> dirs = new ArrayList<>();
-        for (int i = 0; i < s.libraries().size() - 1; i++) dirs.add(s.libraryDir().toString());
-        dirs.add(s.wrapperLibraryDir().toString());
-        return dirs;
+    private Path resourcesRoot() {
+        return Path.of(project.getBuild().getDirectory(), "generated-resources", "native-to-ffm");
+    }
+
+    /** target/generated-resources/native-to-ffm/ -> the project's resources: the jar gets the libraries. */
+    private void addResources() {
+        Resource resource = new Resource();
+        resource.setDirectory(resourcesRoot().toString());
+        project.addResource(resource);
     }
 
     /**
      * linux-x86_64 (linux-aarch64, ...): this machine's folder, in providerDir/lib/ and in the jar. The same as
-     * NativeLibraries.platform() in the generated code, which looks for it at run time.
+     * NativeLibraryLoader.platform() in the generated code, which looks for it at run time.
      */
     static String platform() {
         String arch = System.getProperty("os.arch");
@@ -534,6 +727,10 @@ public class GenerateMojo extends AbstractMojo {
         return Stream.of(args).filter(a -> a != null).toArray(String[]::new);
     }
 
+    private static String[] concat(String[]... parts) {
+        return Stream.of(parts).flatMap(Stream::of).toArray(String[]::new);
+    }
+
     /** Runs jextract; its output goes to the log. */
     private void runJextract(List<String> command) throws IOException, InterruptedException, MojoFailureException {
         getLog().info(String.join(" ", command));
@@ -546,7 +743,9 @@ public class GenerateMojo extends AbstractMojo {
         }
         try (BufferedReader out = p.inputReader()) {
             out.lines().forEach(line -> {
-                if (line.startsWith("WARNING")) getLog().warn(line);
+                // jextract's warnings ("<file>:<line>:<col>: warning: Skipping ...") are the build's warnings
+                if (line.startsWith("WARNING") || line.contains(": warning:")) getLog().warn("jextract: " + line);
+                else if (line.contains(": error:")) getLog().error("jextract: " + line);
                 else getLog().info(line);
             });
         }
@@ -555,8 +754,28 @@ public class GenerateMojo extends AbstractMojo {
     }
 
     /** A generated package is written from scratch: what the headers no longer have must not stay behind. */
-    private static void deletePackage(Path root, String pkg) throws IOException {
-        deleteTree(root.resolve(pkg.replace('.', '/')));
+    private void deletePackage(Path root, String pkg) throws IOException {
+        Path dir = root.resolve(pkg.replace('.', '/'));
+        if (!Files.isDirectory(dir)) return;
+        List<Path> kept = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(dir)) {
+            for (Path f : walk.sorted(Comparator.reverseOrder()).toList()) {     // files before their folders
+                if (Files.isDirectory(f)) {
+                    try (Stream<Path> in = Files.list(f)) {
+                        if (in.findAny().isEmpty()) Files.delete(f);
+                    }
+                } else if (RecordGen.generated(f)) {
+                    Files.delete(f);
+                } else {
+                    kept.add(f);
+                }
+            }
+        }
+        if (!kept.isEmpty()) {
+            getLog().warn("kept " + kept.size() + " file(s) the generator did not write, in a folder it generates into ("
+                    + dir + "): " + kept.stream().limit(5).map(f -> dir.relativize(f).toString()).toList()
+                    + (kept.size() > 5 ? ", ..." : "") + ". Generated output is best kept in its own folder");
+        }
     }
 
     private static void deleteTree(Path dir) throws IOException {

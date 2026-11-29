@@ -17,12 +17,14 @@ final class ApiWriter {
 
     private final String pkg, base;
     private final boolean types;
+    private final CallbackWriter callbacks;
 
     /** pkg: the api package; base: the base package (pkg is base.api); types: whether base.types has classes. */
-    ApiWriter(String pkg, String base, boolean types) {
+    ApiWriter(String pkg, String base, boolean types, CallbackWriter callbacks) {
         this.pkg = pkg;
         this.base = base;
         this.types = types;
+        this.callbacks = callbacks;
     }
 
     /** The source of an API class: its constants, and a static method per function. */
@@ -65,23 +67,33 @@ final class ApiWriter {
                  * with {@link SafeWrapper#runWithErrorHandler}. If the handler returns, the method returns 0, {@code false}
                  * or {@code null}.
                  * <p>
-                 * Loading this class compares every struct layout with the C++ compiler's ({@link SafeWrapper#verifyLayouts()}).
+                 * The native libraries load by themselves, in the background, on the first call (the constants do not need
+                 * them); that first call also compares every struct layout with the C++ compiler's
+                 * ({@link SafeWrapper#verifyLayouts()}).
                  */
                 public final class %2$s {
 
                 """.formatted(headers, fa.name()));
         constants(fa, b);
         b.append("""
-                    static {
-                        SafeCalls.load();                   // loads the libraries, checks the struct layouts: once
-                    }
-
                     private %s() {
                     }
                 """.formatted(fa.name()));
+        Set<Types.CallbackInfo> nested = new LinkedHashSet<>();      // callbacks declared in place: nested here
         for (ApiFunction fn : fa.functions()) {
-            method(fn, false, b);
-            if (fn.params().stream().anyMatch(p -> p.kind() == ParamKind.STRUCT_PTR)) method(fn, true, b);
+            for (ApiParam p : fn.params()) if (p.callback() != null && p.callback().owner != null) nested.add(p.callback());
+        }
+        for (Types.CallbackInfo cb : nested) b.append('\n').append(callbacks.writeNested(cb));
+        for (ApiFunction fn : fa.functions()) {
+            boolean refs = fn.params().stream().anyMatch(p -> p.kind() == ParamKind.STRUCT_PTR);
+            boolean cbs = fn.params().stream().anyMatch(p -> p.kind() == ParamKind.CALLBACK);
+            for (boolean r : refs ? List.of(false, true) : List.of(false)) {
+                method(fn, r, false, b);
+                if (cbs) method(fn, r, true, b);                 // the NativeCallback overload
+            }
+        }
+        if (b.indexOf("Callbacks.") >= 0) {
+            b.insert(b.indexOf("import " + base + ".internal.RecordSupport;"), "import " + base + ".internal.Callbacks;\n");
         }
         return b.append("}\n").toString();
     }
@@ -97,8 +109,11 @@ final class ApiWriter {
         if (!fa.constants().isEmpty()) b.append('\n');
     }
 
-    /** One method; refs: the overload with Ref<S> for the non-const struct pointers (in/out). */
-    private void method(ApiFunction fn, boolean refs, StringBuilder b) {
+    /**
+     * One method; refs: the overload with Ref<S> for the non-const struct pointers (in/out); natives: the overload
+     * with NativeCallback for the callbacks (else Java interfaces, with stubs for the call).
+     */
+    private void method(ApiFunction fn, boolean refs, boolean natives, StringBuilder b) {
         String in1 = "    ", in2 = in1 + "    ", in3 = in2 + "    ";
         // javadoc
         b.append('\n').append(in1).append("/**\n");
@@ -109,7 +124,7 @@ final class ApiWriter {
             String note = switch (p.kind()) {
                 case STRUCT_PTR -> refs
                         ? "copied to native memory before the call, and replaced with the struct's contents after it"
-                          + " (an empty {@code Ref} passes a zeroed struct)"
+                          + " (an empty {@code Ref} passes a zeroed struct); " + optional(p)
                         : "copied to native memory for the call; changes the function makes are discarded"
                           + " (use the {@code Ref} overload to get them); "
                           + (p.reference() ? "not null (a C++ reference)" : "{@code null} passes {@code NULL}");
@@ -119,9 +134,18 @@ final class ApiWriter {
                         + (p.minSize() > 0 ? "; must hold at least " + p.minSize() + " elements" : "");
                 case STRING -> "copied to a NUL-terminated UTF-8 string for the call; {@code null} passes {@code NULL}";
                 case PRIM_REF -> "in/out: its value is passed to the function (an empty {@code Ref} passes 0) and"
-                        + " replaced with what the function wrote";
-                case PTR_REF -> "in/out pointer: an empty {@code Ref} passes {@code NULL}; after the call it holds the"
-                        + " pointer the function wrote (a zero-length segment: use {@code reinterpret(size)} to read it)";
+                        + " replaced with what the function wrote; " + optional(p);
+                case PTR_REF -> "in/out pointer: an empty {@code Ref} passes a {@code NULL} pointer; after the call it holds the"
+                        + " pointer the function wrote (a zero-length segment: use {@code reinterpret(size)} to read it); "
+                        + optional(p);
+                case HANDLE -> p.reference() ? "not null (a C++ reference)" : "{@code null} passes {@code NULL}";
+                case CALLBACK -> natives
+                        ? "a callback allocated in an arena ({@code " + p.callback().ref() + ".allocate(fn, arena)}): valid"
+                          + " until the arena is closed, for a function that keeps it; {@code null} passes {@code NULL}"
+                        : "called during the call only (its stub is freed when the call returns); an exception it"
+                          + " throws is rethrown when the call returns; {@code null} passes {@code NULL}";
+                case HANDLE_REF -> "in/out: an empty {@code Ref} passes a {@code NULL} handle; after the call it holds the handle"
+                        + " the function wrote ({@code null} for {@code NULL}); " + optional(p);
                 case PRIM_ARRAY -> (p.readOnly() ? "copied to native memory for the call"
                         : "copied to native memory for the call, and back into the array after it (in/out)")
                         + (p.minSize() > 0 ? "; at least " + p.minSize() + " elements" : "") + "; not null";
@@ -134,6 +158,11 @@ final class ApiWriter {
                     + " (the native memory is not freed)";
             case STRING -> "a copy of the returned string, or {@code null} for {@code NULL}";
             case STRUCT_VALUE -> "the returned struct";
+            case HANDLE -> fn.retReference() ? "the object (a C++ reference: never null)"
+                    : "the handle of the returned pointer, or {@code null} for {@code NULL}";
+            case PASS -> fn.retType() == java.lang.foreign.MemorySegment.class
+                    ? "the returned pointer, {@code MemorySegment.NULL} for {@code NULL} (a zero-length segment: use"
+                      + " {@code reinterpret(size)} to read it)" : null;
             default -> null;
         };
         if (retNote != null) b.append(in1).append(" * @return ").append(retNote).append('\n');
@@ -148,6 +177,7 @@ final class ApiWriter {
             case ENUM -> fn.retEnum().javaName;
             case STRUCT_VALUE, STRUCT_PTR -> fn.retStruct().ref();
             case STRING -> "String";
+            case HANDLE -> fn.retHandle().javaName;
         };
         StringJoiner sig = new StringJoiner(", ");
         for (ApiParam p : fn.params()) {
@@ -161,41 +191,35 @@ final class ApiWriter {
                 case PRIM_REF -> "Ref<" + box(p.cell().carrier()) + ">";
                 case PTR_REF -> "Ref<MemorySegment>";
                 case PRIM_ARRAY -> p.cell().carrier().getSimpleName() + "[]";
+                case HANDLE -> p.handle().javaName;
+                case HANDLE_REF -> "Ref<" + p.handle().javaName + ">";
+                case CALLBACK -> natives ? "NativeCallback<" + p.callback().ref() + ">" : p.callback().ref();
             };
             sig.add(t + " " + p.javaName());
         }
         b.append(in1).append("public static ").append(retType).append(' ').append(fn.javaName())
                 .append('(').append(sig).append(") {\n");
 
-        // body
-        boolean needsArena = fn.ret() == RetKind.STRUCT_VALUE || fn.resultCell() != null || fn.params().stream().anyMatch(
-                p -> p.kind() != ParamKind.PASS && p.kind() != ParamKind.ENUM && p.kind() != ParamKind.STRUCT_ARRAY);
+        // body: the libraries are loaded, and the layouts checked, by the first call (a volatile read afterwards)
+        b.append(in2).append("SafeCalls.ready();\n");
+        boolean upcalls = !natives && fn.params().stream().anyMatch(p -> p.kind() == ParamKind.CALLBACK);
+        boolean needsArena = upcalls || fn.ret() == RetKind.STRUCT_VALUE || fn.resultCell() != null || fn.params().stream().anyMatch(
+                p -> p.kind() != ParamKind.PASS && p.kind() != ParamKind.ENUM && p.kind() != ParamKind.STRUCT_ARRAY
+                        && p.kind() != ParamKind.HANDLE && p.kind() != ParamKind.CALLBACK);
         String in = needsArena ? in3 : in2;
+        if (upcalls) {      // where the callbacks' exceptions wait for the call to return
+            b.append(in2).append("RecordSupport.Upcalls upcalls$ = new RecordSupport.Upcalls();\n");
+        }
         if (needsArena) {   // per-thread scratch memory, released when the call returns: no malloc/free per call
             b.append(in2).append("RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();\n");
             b.append(in2).append("long mark$ = arena$.mark();\n");
-            b.append(in2).append("try {\n");
-        }
-        // When the call gets a Java-managed array, C may copy the other structs into it; whatever their pointer
-        // fields point to must then live as long as the array, so it is allocated in the array's arena.
-        // The array of the same struct type is preferred (a Lidar goes into the lidars array), else the first one.
-        List<ApiParam> arrays = fn.params().stream().filter(p -> p.kind() == ParamKind.STRUCT_ARRAY).toList();
-        Map<ApiParam, String> pointeesOf = new HashMap<>();
-        if (needsArena && !arrays.isEmpty()) {
-            for (ApiParam a : arrays) {
-                b.append(in).append("SegmentAllocator ").append(a.javaName()).append("$pointees = RecordSupport.allocatorOf(")
-                        .append(a.javaName()).append(", \"").append(a.javaName()).append("\");\n");
-            }
-            for (ApiParam p : fn.params()) {
-                ApiParam home = arrays.stream().filter(a -> a.struct() == p.struct()).findFirst().orElse(arrays.get(0));
-                pointeesOf.put(p, home.javaName() + "$pointees");
-            }
+            b.append(in2).append(upcalls ? "try (Arena callbacks$ = Arena.ofConfined()) {\n" : "try {\n");
         }
         List<String> after = new ArrayList<>();          // copy in/out values back, before the scratch memory is released
         StringJoiner args = new StringJoiner(", ");
         for (ApiParam p : fn.params()) {
             String n = p.javaName();
-            String pointees = pointeesOf.getOrDefault(p, "arena$");
+            String pointees = "arena$";          // unused by the structs' writers: pointer fields are addresses
             switch (p.kind()) {
                 case PASS -> args.add(n);
                 case ENUM -> args.add("Objects.requireNonNull(" + n + ", \"" + n + "\").value()");
@@ -204,14 +228,32 @@ final class ApiWriter {
                         + ".LAYOUT, arena$, " + pointees + ")");
                 case STRUCT_ARRAY -> args.add("RecordSupport.arrayArg(" + n + ", " + p.minSize() + ", \"" + n + "\")");
                 case PRIM_REF -> {
-                    String layout = p.cell().layoutExpr(), boxed = box(p.cell().carrier());
-                    b.append(in).append(boxed).append(' ').append(n).append("$v = Objects.requireNonNull(").append(n)
-                            .append(", \"").append(n).append("\").get();\n");
-                    b.append(in).append("MemorySegment ").append(n).append("$ = arena$.allocate(").append(layout).append(");\n");
-                    b.append(in).append(n).append("$.set(").append(layout).append(", 0, ").append(n).append("$v == null ? ")
-                            .append(zero(p.cell().carrier())).append(" : ").append(n).append("$v);\n");
+                    String layout = p.cell().layoutExpr(), on = n + "$on";
+                    b.append(in).append("boolean ").append(on).append(" = RecordSupport.output(").append(n).append(", \"")
+                            .append(n).append("\", ").append(p.reference()).append(");\n");
+                    b.append(in).append("MemorySegment ").append(n).append("$ = ").append(on).append(" ? arena$.allocate(")
+                            .append(layout).append(") : MemorySegment.NULL;\n");
+                    b.append(in).append("if (").append(on).append(") ").append(n).append("$.set(").append(layout)
+                            .append(", 0, ").append(n).append(".get() == null ? ").append(zero(p.cell().carrier()))
+                            .append(" : ").append(n).append(".get());\n");
+                    after.add("if (" + on + ") " + n + ".set(" + n + "$.get(" + layout + ", 0));");
                     args.add(n + "$");
-                    after.add(n + ".set(" + n + "$.get(" + layout + ", 0));");
+                }
+                case HANDLE -> args.add(p.reference() ? "Objects.requireNonNull(" + n + ", \"" + n + "\").address()"
+                        : "NativeHandle.addressOf(" + n + ")");
+                case CALLBACK -> args.add(natives ? "NativeCallback.addressOf(" + n + ")"
+                        : n + " == null ? MemorySegment.NULL : Callbacks." + p.callback().helper + "(" + n
+                          + ", upcalls$, callbacks$)");
+                case HANDLE_REF -> {
+                    String on = n + "$on";
+                    b.append(in).append("boolean ").append(on).append(" = RecordSupport.output(").append(n).append(", \"")
+                            .append(n).append("\", ").append(p.reference()).append(");\n");
+                    b.append(in).append("MemorySegment ").append(n).append("$ = ").append(on)
+                            .append(" ? arena$.allocate(ValueLayout.ADDRESS) : MemorySegment.NULL;\n");
+                    b.append(in).append("if (").append(on).append(") ").append(n)
+                            .append("$.set(ValueLayout.ADDRESS, 0, NativeHandle.addressOf(").append(n).append(".get()));\n");
+                    after.add("if (" + on + ") " + n + ".set(" + p.handle().javaName + ".of(" + n + "$.get(ValueLayout.ADDRESS, 0)));");
+                    args.add(n + "$");
                 }
                 case PRIM_ARRAY -> {
                     String layout = p.cell().layoutExpr();
@@ -222,19 +264,26 @@ final class ApiWriter {
                     if (!p.readOnly()) after.add("RecordSupport.primitivesOut(" + n + "$, " + n + ", " + layout + ");");
                 }
                 case PTR_REF -> {
-                    b.append(in).append("MemorySegment ").append(n).append("$ = arena$.allocate(ValueLayout.ADDRESS);\n");
-                    b.append(in).append(n).append("$.set(ValueLayout.ADDRESS, 0, RecordSupport.orNull(Objects.requireNonNull(")
-                            .append(n).append(", \"").append(n).append("\").get()));\n");
+                    String on = n + "$on";
+                    b.append(in).append("boolean ").append(on).append(" = RecordSupport.output(").append(n).append(", \"")
+                            .append(n).append("\", ").append(p.reference()).append(");\n");
+                    b.append(in).append("MemorySegment ").append(n).append("$ = ").append(on)
+                            .append(" ? arena$.allocate(ValueLayout.ADDRESS) : MemorySegment.NULL;\n");
+                    b.append(in).append("if (").append(on).append(") ").append(n)
+                            .append("$.set(ValueLayout.ADDRESS, 0, RecordSupport.orNull(").append(n).append(".get()));\n");
+                    after.add("if (" + on + ") " + n + ".set(" + n + "$.get(ValueLayout.ADDRESS, 0));");
                     args.add(n + "$");
-                    after.add(n + ".set(" + n + "$.get(ValueLayout.ADDRESS, 0));");
                 }
                 case STRUCT_PTR -> {
                     if (refs) {
-                        b.append(in).append("MemorySegment ").append(n).append("$ = RecordSupport.inOut(").append(n)
-                                .append(", ").append(p.struct().ref()).append(".LAYOUT, arena$, ").append(pointees)
-                                .append(");\n");
+                        String on = n + "$on";
+                        b.append(in).append("boolean ").append(on).append(" = RecordSupport.output(").append(n).append(", \"")
+                                .append(n).append("\", ").append(p.reference()).append(");\n");
+                        b.append(in).append("MemorySegment ").append(n).append("$ = ").append(on).append(" ? RecordSupport.inOut(")
+                                .append(n).append(", ").append(p.struct().ref()).append(".LAYOUT, arena$, ").append(pointees)
+                                .append(") : MemorySegment.NULL;\n");
                         args.add(n + "$");
-                        after.add(n + ".set(" + p.struct().ref() + ".from(" + n + "$));");
+                        after.add("if (" + on + ") " + n + ".set(" + p.struct().ref() + ".from(" + n + "$));");
                     } else {
                         args.add("RecordSupport.valueIn(" + nonNull(p) + ", " + p.struct().ref() + ".LAYOUT, arena$, "
                                 + pointees + ")");
@@ -242,7 +291,7 @@ final class ApiWriter {
                 }
             }
         }
-        safeCall(fn, args, after, in, b);
+        safeCall(fn, args, after, upcalls, in, b);
         if (needsArena) {
             b.append(in2).append("} finally {\n");
             b.append(in3).append("arena$.release(mark$);\n");
@@ -252,7 +301,7 @@ final class ApiWriter {
     }
 
     /** The call of a wrapper function: status check, error handler, copy-backs, result. */
-    private void safeCall(ApiFunction fn, StringJoiner args, List<String> after, String in, StringBuilder b) {
+    private void safeCall(ApiFunction fn, StringJoiner args, List<String> after, boolean upcalls, String in, StringBuilder b) {
         String inner = in + "    ";
         if (fn.resultCell() != null) {
             b.append(in).append("MemorySegment result$ = arena$.allocate(").append(fn.resultCell()).append(");\n");
@@ -260,6 +309,7 @@ final class ApiWriter {
         }
         b.append(in).append("int status$ = ").append(fn.declaring().getName()).append('.').append(fn.method())
                 .append('(').append(args).append(");\n");
+        if (upcalls) b.append(in).append("upcalls$.rethrow();\n");       // a callback's exception comes first
         String failed = switch (fn.ret()) {
             case VOID -> "";
             case PASS -> fn.retType().isPrimitive() ? " " + zero(fn.retType()) : " null";
@@ -278,8 +328,15 @@ final class ApiWriter {
             case STRUCT_VALUE -> fn.retStruct().ref() + ".from(result$)";
             case STRUCT_PTR -> fn.retStruct().ref() + ".fromPointer(result$.get(ValueLayout.ADDRESS, 0))";
             case STRING -> "RecordSupport.readCString(result$.get(ValueLayout.ADDRESS, 0))";
+            case HANDLE -> fn.retHandle().javaName + ".of(result$.get(ValueLayout.ADDRESS, 0))";
         };
         if (value != null) b.append(in).append("return ").append(value).append(";\n");
+    }
+
+    /** What a null Ref does for an output parameter: rejected for a C++ reference, NULL for a pointer. */
+    private static String optional(ApiParam p) {
+        return p.reference() ? "not null, and not {@code Ref.none()} (a C++ reference)"
+                : "{@link Ref#none()} passes {@code NULL}, for a function that takes it as an optional output; not null";
     }
 
     /** A reference parameter must not be NULL: check it in Java instead of crashing in C++. */

@@ -23,13 +23,11 @@ import java.util.Objects;
  * with {@link SafeWrapper#runWithErrorHandler}. If the handler returns, the method returns 0, {@code false}
  * or {@code null}.
  * <p>
- * Loading this class compares every struct layout with the C++ compiler's ({@link SafeWrapper#verifyLayouts()}).
+ * The native libraries load by themselves, in the background, on the first call (the constants do not need
+ * them); that first call also compares every struct layout with the C++ compiler's
+ * ({@link SafeWrapper#verifyLayouts()}).
  */
 public final class InventoryApi {
-
-    static {
-        SafeCalls.load();                   // loads the libraries, checks the struct layouts: once
-    }
 
     private InventoryApi() {
     }
@@ -42,6 +40,7 @@ public final class InventoryApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static int packCrate(Crate crate, Camera cameras, int count) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
@@ -60,22 +59,24 @@ public final class InventoryApi {
     /**
      * Calls {@snippet lang=c : int packCrate(Crate& crate, const Camera* cameras, int count) }
      * through the safe wrapper ({@code safe_packCrate}): failures go to the error handler.
-     * @param crate copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct)
+     * @param crate copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct); not null, and not {@code Ref.none()} (a C++ reference)
      * @param cameras copied to native memory for the call; {@code null} passes {@code NULL}
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static int packCrate(Ref<Crate> crate, Camera cameras, int count) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
-            MemorySegment crate$ = RecordSupport.inOut(crate, Crate.LAYOUT, arena$, arena$);
+            boolean crate$on = RecordSupport.output(crate, "crate", true);
+            MemorySegment crate$ = crate$on ? RecordSupport.inOut(crate, Crate.LAYOUT, arena$, arena$) : MemorySegment.NULL;
             MemorySegment result$ = arena$.allocate(gen.ffi.device_registry_safe_h.C_INT);
             int status$ = gen.ffi.device_registry_safe_h.safe_packCrate(crate$, RecordSupport.valueIn(cameras, Camera.LAYOUT, arena$, arena$), count, result$);
             if (status$ != 0) {
                 SafeCalls.fail(status$, "packCrate");
                 return 0;
             }
-            crate.set(Crate.from(crate$));
+            if (crate$on) crate.set(Crate.from(crate$));
             return result$.get(gen.ffi.device_registry_safe_h.C_INT, 0);
         } finally {
             arena$.release(mark$);
@@ -89,6 +90,7 @@ public final class InventoryApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static CrateState crateState(Crate crate) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {

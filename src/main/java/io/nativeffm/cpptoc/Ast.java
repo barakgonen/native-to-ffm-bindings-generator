@@ -73,6 +73,10 @@ final class Ast {
         final List<StructDef> forwards = new ArrayList<>();       // structs it uses before they are defined
         int first, kwIdx, open, close, semi = -1, declFrom, declTo;
         String opaque;
+        /** The struct's own layout attributes, as C: "packed", "aligned(8)" (empty: none). */
+        final List<String> layoutAttrs = new ArrayList<>();
+        /** Named bit-fields (they make the struct opaque: Java cannot read or write them). */
+        final List<String> bitfields = new ArrayList<>();
         Edits e = new Edits();
         final List<String> fields = new ArrayList<>();          // direct named members, for the layout probe
         final List<FieldDef> fieldDefs = new ArrayList<>();     // the same members with their types, for the model

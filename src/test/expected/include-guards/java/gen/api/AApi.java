@@ -23,13 +23,11 @@ import java.util.Objects;
  * with {@link SafeWrapper#runWithErrorHandler}. If the handler returns, the method returns 0, {@code false}
  * or {@code null}.
  * <p>
- * Loading this class compares every struct layout with the C++ compiler's ({@link SafeWrapper#verifyLayouts()}).
+ * The native libraries load by themselves, in the background, on the first call (the constants do not need
+ * them); that first call also compares every struct layout with the C++ compiler's
+ * ({@link SafeWrapper#verifyLayouts()}).
  */
 public final class AApi {
-
-    static {
-        SafeCalls.load();                   // loads the libraries, checks the struct layouts: once
-    }
 
     private AApi() {
     }
@@ -41,6 +39,7 @@ public final class AApi {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static void f(Shared s) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
@@ -57,20 +56,22 @@ public final class AApi {
     /**
      * Calls {@snippet lang=c : void f(Shared& s) }
      * through the safe wrapper ({@code safe_f}): failures go to the error handler.
-     * @param s copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct)
+     * @param s copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct); not null, and not {@code Ref.none()} (a C++ reference)
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static void f(Ref<Shared> s) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
-            MemorySegment s$ = RecordSupport.inOut(s, Shared.LAYOUT, arena$, arena$);
+            boolean s$on = RecordSupport.output(s, "s", true);
+            MemorySegment s$ = s$on ? RecordSupport.inOut(s, Shared.LAYOUT, arena$, arena$) : MemorySegment.NULL;
             int status$ = gen.ffi.guard_safe_h.safe_f(s$);
             if (status$ != 0) {
                 SafeCalls.fail(status$, "f");
                 return;
             }
-            s.set(Shared.from(s$));
+            if (s$on) s.set(Shared.from(s$));
         } finally {
             arena$.release(mark$);
         }

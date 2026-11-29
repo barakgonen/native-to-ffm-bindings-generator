@@ -11,6 +11,7 @@
 #include "a.hpp"
 #include "b.hpp"
 
+#include <cerrno>
 #include <cstddef>
 #include <cstdio>
 #include <exception>
@@ -37,6 +38,10 @@
 namespace safe_detail {
 
 thread_local std::string error_function, error_type, error_message;
+
+// errno as the last provider function called on this thread left it: each wrapper sets errno to 0 before the call
+// and keeps it right after, before anything else (the JVM, too) can change it. 0 when the call did not set it.
+thread_local int last_errno = 0;
 
 int fail(int code, const char* function, const char* type, const char* message) noexcept {
     try {
@@ -139,24 +144,36 @@ SAFE_API const char* safe_last_error_message(void) noexcept {
     return safe_detail::error_message.c_str();
 }
 
+SAFE_API int safe_last_errno(void) noexcept {
+    return safe_detail::last_errno;
+}
+
 // void f(Shared& s)
 SAFE_API int safe_f(Shared *s) noexcept {
+    safe_detail::last_errno = 0;
     if (s == nullptr) return safe_detail::null_argument("f", "s", "a C++ reference");
     try {
+        errno = 0;
         ::f(*s);
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("f");
     }
 }
 
 // void g(const Shared& s)
 SAFE_API int safe_g(const Shared *s) noexcept {
+    safe_detail::last_errno = 0;
     if (s == nullptr) return safe_detail::null_argument("g", "s", "a C++ reference");
     try {
+        errno = 0;
         ::g(*s);
+        safe_detail::last_errno = errno;
         return SAFE_OK;
     } catch (...) {
+        safe_detail::last_errno = errno;
         return safe_detail::caught("g");
     }
 }

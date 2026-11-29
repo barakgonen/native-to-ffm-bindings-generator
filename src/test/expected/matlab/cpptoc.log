@@ -7,4 +7,4 @@ CppToC: 4 headers bridged to Java, 1 more converted to C (used by them), 1 inclu
   converted rtwtypes.h           for boolean_T, char_T, creal_T, int32_T, real_T (used by sensor.h, sensor_types.h): 5 structs, 21 typedefs, 11 constant/macros
   skipped   coder_array.h        not needed: the bridged headers use nothing it defines
   (2 other headers in [include] not used)
-  safe wrapper: 8 functions, 7 layout probes, includes [sensor.h, sensor_initialize.h, sensor_terminate.h]; 0 with C linkage also declared in the C views (8 file(s) changed)
+  safe wrapper: 8 functions, 7 layout probes, includes [sensor.h, sensor_initialize.h, sensor_terminate.h]; 0 with C linkage also declared in the C views (9 file(s) changed)

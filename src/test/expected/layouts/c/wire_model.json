@@ -1,0 +1,137 @@
+{
+  "safePrefix": "safe_",
+  "headers": [
+    {
+      "file": "wire.h",
+      "javaClass": "WireApi",
+      "types": ["Header", "Trailer", "Marker", "Block", "Slot", "Cell", "Sample", "Packed1", "Frame"],
+      "functions": ["safe_send", "safe_store", "safe_frame", "safe_flags", "safe_ready"],
+      "constants": {}
+    }
+  ],
+  "structs": [
+    {
+      "name": "Header",
+      "fields": [
+        {"name": "tag", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char tag"},
+        {"name": "length", "type": "int32_t", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int32_t length"}
+      ]
+    },
+    {
+      "name": "Trailer",
+      "fields": [
+        {"name": "tag", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char tag"},
+        {"name": "crc", "type": "int32_t", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int32_t crc"}
+      ]
+    },
+    {
+      "name": "Marker",
+      "fields": [
+        {"name": "tag", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char tag"},
+        {"name": "at", "type": "double", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "double at"}
+      ]
+    },
+    {
+      "name": "Block",
+      "fields": [
+        {"name": "values", "type": "float", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "float values[3]"}
+      ]
+    },
+    {
+      "name": "Slot",
+      "fields": [
+        {"name": "id", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char id"}
+      ]
+    },
+    {
+      "name": "Cell",
+      "fields": [
+        {"name": "id", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char id"}
+      ]
+    },
+    {
+      "name": "Sample",
+      "fields": [
+        {"name": "channel", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char channel"},
+        {"name": "value", "type": "int32_t", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int32_t value"}
+      ]
+    },
+    {
+      "name": "Packed1",
+      "fields": [
+        {"name": "a", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char a"},
+        {"name": "b", "type": "int16_t", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int16_t b"},
+        {"name": "c", "type": "int32_t", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int32_t c"}
+      ]
+    },
+    {
+      "name": "Frame",
+      "fields": [
+        {"name": "header", "type": "Header", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "Header header"},
+        {"name": "block", "type": "Block", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "Block block"},
+        {"name": "trailer", "type": "Trailer", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "Trailer trailer"}
+      ]
+    }
+  ],
+  "opaques": [
+    {"name": "Flags", "reason": "has bit-fields (ready, error, level)"}
+  ],
+  "enums": [],
+  "probes": ["Header", "Trailer", "Marker", "Block", "Slot", "Cell", "Sample", "Packed1", "Frame"],
+  "functions": [
+    {
+      "safe": "safe_send",
+      "provider": "wire::send",
+      "decl": "int wire::send(const Header& h, const Trailer& t, const Marker& m)",
+      "if": null,
+      "result": {"type": "int", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "h", "type": "Header", "ptr": 1, "const": true, "char": false, "fn": false, "ref": true, "byValue": false, "array": null},
+        {"name": "t", "type": "Trailer", "ptr": 1, "const": true, "char": false, "fn": false, "ref": true, "byValue": false, "array": null},
+        {"name": "m", "type": "Marker", "ptr": 1, "const": true, "char": false, "fn": false, "ref": true, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_store",
+      "provider": "wire::store",
+      "decl": "int wire::store(const Block& b, const Slot& s, const Cell& c, const Sample& x, const Packed1& p)",
+      "if": null,
+      "result": {"type": "int", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "b", "type": "Block", "ptr": 1, "const": true, "char": false, "fn": false, "ref": true, "byValue": false, "array": null},
+        {"name": "s", "type": "Slot", "ptr": 1, "const": true, "char": false, "fn": false, "ref": true, "byValue": false, "array": null},
+        {"name": "c", "type": "Cell", "ptr": 1, "const": true, "char": false, "fn": false, "ref": true, "byValue": false, "array": null},
+        {"name": "x", "type": "Sample", "ptr": 1, "const": true, "char": false, "fn": false, "ref": true, "byValue": false, "array": null},
+        {"name": "p", "type": "Packed1", "ptr": 1, "const": true, "char": false, "fn": false, "ref": true, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_frame",
+      "provider": "wire::frame",
+      "decl": "Frame wire::frame(int n)",
+      "if": null,
+      "result": {"type": "Frame", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "n", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_flags",
+      "provider": "wire::flags",
+      "decl": "Flags* wire::flags()",
+      "if": null,
+      "result": {"type": "Flags", "ptr": 1, "const": false, "char": false, "fn": false},
+      "params": []
+    },
+    {
+      "safe": "safe_ready",
+      "provider": "wire::ready",
+      "decl": "unsigned wire::ready(const Flags* f)",
+      "if": null,
+      "result": {"type": "unsigned", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "f", "type": "Flags", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    }
+  ]
+}

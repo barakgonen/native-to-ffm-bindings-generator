@@ -23,13 +23,11 @@ import java.util.Objects;
  * with {@link SafeWrapper#runWithErrorHandler}. If the handler returns, the method returns 0, {@code false}
  * or {@code null}.
  * <p>
- * Loading this class compares every struct layout with the C++ compiler's ({@link SafeWrapper#verifyLayouts()}).
+ * The native libraries load by themselves, in the background, on the first call (the constants do not need
+ * them); that first call also compares every struct layout with the C++ compiler's
+ * ({@link SafeWrapper#verifyLayouts()}).
  */
 public final class Api {
-
-    static {
-        SafeCalls.load();                   // loads the libraries, checks the struct layouts: once
-    }
 
     private Api() {
     }
@@ -41,6 +39,7 @@ public final class Api {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static double bigSum(Big b) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
@@ -63,6 +62,7 @@ public final class Api {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static void bigFill(Big out, int seed) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
@@ -79,20 +79,22 @@ public final class Api {
     /**
      * Calls {@snippet lang=c : void big_fill(Big *out, int seed) }
      * through the safe wrapper ({@code safe_big_fill}): failures go to the error handler.
-     * @param out copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct)
+     * @param out copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct); {@link Ref#none()} passes {@code NULL}, for a function that takes it as an optional output; not null
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static void bigFill(Ref<Big> out, int seed) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
-            MemorySegment out$ = RecordSupport.inOut(out, Big.LAYOUT, arena$, arena$);
+            boolean out$on = RecordSupport.output(out, "out", false);
+            MemorySegment out$ = out$on ? RecordSupport.inOut(out, Big.LAYOUT, arena$, arena$) : MemorySegment.NULL;
             int status$ = gen.ffi.big_safe_h.safe_big_fill(out$, seed);
             if (status$ != 0) {
                 SafeCalls.fail(status$, "big_fill");
                 return;
             }
-            out.set(Big.from(out$));
+            if (out$on) out.set(Big.from(out$));
         } finally {
             arena$.release(mark$);
         }
@@ -105,6 +107,7 @@ public final class Api {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static Big bigMake(int seed) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
@@ -127,6 +130,7 @@ public final class Api {
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static int bigBump(Big b) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
@@ -145,21 +149,23 @@ public final class Api {
     /**
      * Calls {@snippet lang=c : int big_bump(Big *b) }
      * through the safe wrapper ({@code safe_big_bump}): failures go to the error handler.
-     * @param b copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct)
+     * @param b copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct); {@link Ref#none()} passes {@code NULL}, for a function that takes it as an optional output; not null
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static int bigBump(Ref<Big> b) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
-            MemorySegment b$ = RecordSupport.inOut(b, Big.LAYOUT, arena$, arena$);
+            boolean b$on = RecordSupport.output(b, "b", false);
+            MemorySegment b$ = b$on ? RecordSupport.inOut(b, Big.LAYOUT, arena$, arena$) : MemorySegment.NULL;
             MemorySegment result$ = arena$.allocate(gen.ffi.big_safe_h.C_INT);
             int status$ = gen.ffi.big_safe_h.safe_big_bump(b$, result$);
             if (status$ != 0) {
                 SafeCalls.fail(status$, "big_bump");
                 return 0;
             }
-            b.set(Big.from(b$));
+            if (b$on) b.set(Big.from(b$));
             return result$.get(gen.ffi.big_safe_h.C_INT, 0);
         } finally {
             arena$.release(mark$);

@@ -23,13 +23,11 @@ import java.util.Objects;
  * with {@link SafeWrapper#runWithErrorHandler}. If the handler returns, the method returns 0, {@code false}
  * or {@code null}.
  * <p>
- * Loading this class compares every struct layout with the C++ compiler's ({@link SafeWrapper#verifyLayouts()}).
+ * The native libraries load by themselves, in the background, on the first call (the constants do not need
+ * them); that first call also compares every struct layout with the C++ compiler's
+ * ({@link SafeWrapper#verifyLayouts()}).
  */
 public final class RegistryApi {
-
-    static {
-        SafeCalls.load();                   // loads the libraries, checks the struct layouts: once
-    }
 
     private RegistryApi() {
     }
@@ -40,42 +38,41 @@ public final class RegistryApi {
      * @param camera copied to native memory for the call; changes the function makes are discarded (use the {@code Ref} overload to get them); not null (a C++ reference)
      * @param lidar copied to native memory for the call; changes the function makes are discarded (use the {@code Ref} overload to get them); not null (a C++ reference)
      * @param radar copied to native memory for the call; changes the function makes are discarded (use the {@code Ref} overload to get them); not null (a C++ reference)
-     * @param outPtr in/out pointer: an empty {@code Ref} passes {@code NULL}; after the call it holds the pointer the function wrote (a zero-length segment: use {@code reinterpret(size)} to read it)
+     * @param outPtr in/out pointer: an empty {@code Ref} passes a {@code NULL} pointer; after the call it holds the pointer the function wrote (a zero-length segment: use {@code reinterpret(size)} to read it); {@link Ref#none()} passes {@code NULL}, for a function that takes it as an optional output; not null
      * @param cameras Java-managed native memory, passed to the function as is (not copied); must hold at least 500 elements
      * @param lidars Java-managed native memory, passed to the function as is (not copied); must hold at least 500 elements
      * @param radars Java-managed native memory, passed to the function as is (not copied); must hold at least 500 elements
-     * @param sizeOfInternalBuffer in/out: its value is passed to the function (an empty {@code Ref} passes 0) and replaced with what the function wrote
-     * @param cameraCount in/out: its value is passed to the function (an empty {@code Ref} passes 0) and replaced with what the function wrote
-     * @param lidarsCount in/out: its value is passed to the function (an empty {@code Ref} passes 0) and replaced with what the function wrote
+     * @param sizeOfInternalBuffer in/out: its value is passed to the function (an empty {@code Ref} passes 0) and replaced with what the function wrote; {@link Ref#none()} passes {@code NULL}, for a function that takes it as an optional output; not null
+     * @param cameraCount in/out: its value is passed to the function (an empty {@code Ref} passes 0) and replaced with what the function wrote; {@link Ref#none()} passes {@code NULL}, for a function that takes it as an optional output; not null
+     * @param lidarsCount in/out: its value is passed to the function (an empty {@code Ref} passes 0) and replaced with what the function wrote; {@link Ref#none()} passes {@code NULL}, for a function that takes it as an optional output; not null
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static void updateRegistry(int reqType, Camera camera, Lidar lidar, Radar radar, double timeTag, double pendingEvents, MemorySegment ptr, Ref<MemorySegment> outPtr, NativeArray<Camera> cameras, NativeArray<Lidar> lidars, NativeArray<Radar> radars, Ref<Integer> sizeOfInternalBuffer, Ref<Double> cameraCount, Ref<Double> lidarsCount) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
-            SegmentAllocator cameras$pointees = RecordSupport.allocatorOf(cameras, "cameras");
-            SegmentAllocator lidars$pointees = RecordSupport.allocatorOf(lidars, "lidars");
-            SegmentAllocator radars$pointees = RecordSupport.allocatorOf(radars, "radars");
-            MemorySegment outPtr$ = arena$.allocate(ValueLayout.ADDRESS);
-            outPtr$.set(ValueLayout.ADDRESS, 0, RecordSupport.orNull(Objects.requireNonNull(outPtr, "outPtr").get()));
-            Integer sizeOfInternalBuffer$v = Objects.requireNonNull(sizeOfInternalBuffer, "sizeOfInternalBuffer").get();
-            MemorySegment sizeOfInternalBuffer$ = arena$.allocate(gen.ffi.device_registry_safe_h.C_INT);
-            sizeOfInternalBuffer$.set(gen.ffi.device_registry_safe_h.C_INT, 0, sizeOfInternalBuffer$v == null ? 0 : sizeOfInternalBuffer$v);
-            Double cameraCount$v = Objects.requireNonNull(cameraCount, "cameraCount").get();
-            MemorySegment cameraCount$ = arena$.allocate(gen.ffi.device_registry_safe_h.C_DOUBLE);
-            cameraCount$.set(gen.ffi.device_registry_safe_h.C_DOUBLE, 0, cameraCount$v == null ? 0.0 : cameraCount$v);
-            Double lidarsCount$v = Objects.requireNonNull(lidarsCount, "lidarsCount").get();
-            MemorySegment lidarsCount$ = arena$.allocate(gen.ffi.device_registry_safe_h.C_DOUBLE);
-            lidarsCount$.set(gen.ffi.device_registry_safe_h.C_DOUBLE, 0, lidarsCount$v == null ? 0.0 : lidarsCount$v);
-            int status$ = gen.ffi.device_registry_safe_h.safe_updateRegistry(reqType, RecordSupport.valueIn(Objects.requireNonNull(camera, "camera"), Camera.LAYOUT, arena$, cameras$pointees), RecordSupport.valueIn(Objects.requireNonNull(lidar, "lidar"), Lidar.LAYOUT, arena$, lidars$pointees), RecordSupport.valueIn(Objects.requireNonNull(radar, "radar"), Radar.LAYOUT, arena$, radars$pointees), timeTag, pendingEvents, ptr, outPtr$, RecordSupport.arrayArg(cameras, 500, "cameras"), RecordSupport.arrayArg(lidars, 500, "lidars"), RecordSupport.arrayArg(radars, 500, "radars"), sizeOfInternalBuffer$, cameraCount$, lidarsCount$);
+            boolean outPtr$on = RecordSupport.output(outPtr, "outPtr", false);
+            MemorySegment outPtr$ = outPtr$on ? arena$.allocate(ValueLayout.ADDRESS) : MemorySegment.NULL;
+            if (outPtr$on) outPtr$.set(ValueLayout.ADDRESS, 0, RecordSupport.orNull(outPtr.get()));
+            boolean sizeOfInternalBuffer$on = RecordSupport.output(sizeOfInternalBuffer, "sizeOfInternalBuffer", false);
+            MemorySegment sizeOfInternalBuffer$ = sizeOfInternalBuffer$on ? arena$.allocate(gen.ffi.device_registry_safe_h.C_INT) : MemorySegment.NULL;
+            if (sizeOfInternalBuffer$on) sizeOfInternalBuffer$.set(gen.ffi.device_registry_safe_h.C_INT, 0, sizeOfInternalBuffer.get() == null ? 0 : sizeOfInternalBuffer.get());
+            boolean cameraCount$on = RecordSupport.output(cameraCount, "cameraCount", false);
+            MemorySegment cameraCount$ = cameraCount$on ? arena$.allocate(gen.ffi.device_registry_safe_h.C_DOUBLE) : MemorySegment.NULL;
+            if (cameraCount$on) cameraCount$.set(gen.ffi.device_registry_safe_h.C_DOUBLE, 0, cameraCount.get() == null ? 0.0 : cameraCount.get());
+            boolean lidarsCount$on = RecordSupport.output(lidarsCount, "lidarsCount", false);
+            MemorySegment lidarsCount$ = lidarsCount$on ? arena$.allocate(gen.ffi.device_registry_safe_h.C_DOUBLE) : MemorySegment.NULL;
+            if (lidarsCount$on) lidarsCount$.set(gen.ffi.device_registry_safe_h.C_DOUBLE, 0, lidarsCount.get() == null ? 0.0 : lidarsCount.get());
+            int status$ = gen.ffi.device_registry_safe_h.safe_updateRegistry(reqType, RecordSupport.valueIn(Objects.requireNonNull(camera, "camera"), Camera.LAYOUT, arena$, arena$), RecordSupport.valueIn(Objects.requireNonNull(lidar, "lidar"), Lidar.LAYOUT, arena$, arena$), RecordSupport.valueIn(Objects.requireNonNull(radar, "radar"), Radar.LAYOUT, arena$, arena$), timeTag, pendingEvents, ptr, outPtr$, RecordSupport.arrayArg(cameras, 500, "cameras"), RecordSupport.arrayArg(lidars, 500, "lidars"), RecordSupport.arrayArg(radars, 500, "radars"), sizeOfInternalBuffer$, cameraCount$, lidarsCount$);
             if (status$ != 0) {
                 SafeCalls.fail(status$, "updateRegistry");
                 return;
             }
-            outPtr.set(outPtr$.get(ValueLayout.ADDRESS, 0));
-            sizeOfInternalBuffer.set(sizeOfInternalBuffer$.get(gen.ffi.device_registry_safe_h.C_INT, 0));
-            cameraCount.set(cameraCount$.get(gen.ffi.device_registry_safe_h.C_DOUBLE, 0));
-            lidarsCount.set(lidarsCount$.get(gen.ffi.device_registry_safe_h.C_DOUBLE, 0));
+            if (outPtr$on) outPtr.set(outPtr$.get(ValueLayout.ADDRESS, 0));
+            if (sizeOfInternalBuffer$on) sizeOfInternalBuffer.set(sizeOfInternalBuffer$.get(gen.ffi.device_registry_safe_h.C_INT, 0));
+            if (cameraCount$on) cameraCount.set(cameraCount$.get(gen.ffi.device_registry_safe_h.C_DOUBLE, 0));
+            if (lidarsCount$on) lidarsCount.set(lidarsCount$.get(gen.ffi.device_registry_safe_h.C_DOUBLE, 0));
         } finally {
             arena$.release(mark$);
         }
@@ -84,51 +81,53 @@ public final class RegistryApi {
     /**
      * Calls {@snippet lang=c : void updateRegistry(int reqType, Camera& camera, Lidar& lidar, Radar& radar, double timeTag, double pendingEvents, void* ptr, void** outPtr, Camera* cameras, Lidar* lidars, Radar* radars, int* sizeOfInternalBuffer, double* cameraCount, double* lidarsCount) }
      * through the safe wrapper ({@code safe_updateRegistry}): failures go to the error handler.
-     * @param camera copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct)
-     * @param lidar copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct)
-     * @param radar copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct)
-     * @param outPtr in/out pointer: an empty {@code Ref} passes {@code NULL}; after the call it holds the pointer the function wrote (a zero-length segment: use {@code reinterpret(size)} to read it)
+     * @param camera copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct); not null, and not {@code Ref.none()} (a C++ reference)
+     * @param lidar copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct); not null, and not {@code Ref.none()} (a C++ reference)
+     * @param radar copied to native memory before the call, and replaced with the struct's contents after it (an empty {@code Ref} passes a zeroed struct); not null, and not {@code Ref.none()} (a C++ reference)
+     * @param outPtr in/out pointer: an empty {@code Ref} passes a {@code NULL} pointer; after the call it holds the pointer the function wrote (a zero-length segment: use {@code reinterpret(size)} to read it); {@link Ref#none()} passes {@code NULL}, for a function that takes it as an optional output; not null
      * @param cameras Java-managed native memory, passed to the function as is (not copied); must hold at least 500 elements
      * @param lidars Java-managed native memory, passed to the function as is (not copied); must hold at least 500 elements
      * @param radars Java-managed native memory, passed to the function as is (not copied); must hold at least 500 elements
-     * @param sizeOfInternalBuffer in/out: its value is passed to the function (an empty {@code Ref} passes 0) and replaced with what the function wrote
-     * @param cameraCount in/out: its value is passed to the function (an empty {@code Ref} passes 0) and replaced with what the function wrote
-     * @param lidarsCount in/out: its value is passed to the function (an empty {@code Ref} passes 0) and replaced with what the function wrote
+     * @param sizeOfInternalBuffer in/out: its value is passed to the function (an empty {@code Ref} passes 0) and replaced with what the function wrote; {@link Ref#none()} passes {@code NULL}, for a function that takes it as an optional output; not null
+     * @param cameraCount in/out: its value is passed to the function (an empty {@code Ref} passes 0) and replaced with what the function wrote; {@link Ref#none()} passes {@code NULL}, for a function that takes it as an optional output; not null
+     * @param lidarsCount in/out: its value is passed to the function (an empty {@code Ref} passes 0) and replaced with what the function wrote; {@link Ref#none()} passes {@code NULL}, for a function that takes it as an optional output; not null
      * @throws SafeException if the function fails and the error handler is {@link SafeErrorHandler#THROW}
      */
     public static void updateRegistry(int reqType, Ref<Camera> camera, Ref<Lidar> lidar, Ref<Radar> radar, double timeTag, double pendingEvents, MemorySegment ptr, Ref<MemorySegment> outPtr, NativeArray<Camera> cameras, NativeArray<Lidar> lidars, NativeArray<Radar> radars, Ref<Integer> sizeOfInternalBuffer, Ref<Double> cameraCount, Ref<Double> lidarsCount) {
+        SafeCalls.ready();
         RecordSupport.Scratch arena$ = RecordSupport.Scratch.current();
         long mark$ = arena$.mark();
         try {
-            SegmentAllocator cameras$pointees = RecordSupport.allocatorOf(cameras, "cameras");
-            SegmentAllocator lidars$pointees = RecordSupport.allocatorOf(lidars, "lidars");
-            SegmentAllocator radars$pointees = RecordSupport.allocatorOf(radars, "radars");
-            MemorySegment camera$ = RecordSupport.inOut(camera, Camera.LAYOUT, arena$, cameras$pointees);
-            MemorySegment lidar$ = RecordSupport.inOut(lidar, Lidar.LAYOUT, arena$, lidars$pointees);
-            MemorySegment radar$ = RecordSupport.inOut(radar, Radar.LAYOUT, arena$, radars$pointees);
-            MemorySegment outPtr$ = arena$.allocate(ValueLayout.ADDRESS);
-            outPtr$.set(ValueLayout.ADDRESS, 0, RecordSupport.orNull(Objects.requireNonNull(outPtr, "outPtr").get()));
-            Integer sizeOfInternalBuffer$v = Objects.requireNonNull(sizeOfInternalBuffer, "sizeOfInternalBuffer").get();
-            MemorySegment sizeOfInternalBuffer$ = arena$.allocate(gen.ffi.device_registry_safe_h.C_INT);
-            sizeOfInternalBuffer$.set(gen.ffi.device_registry_safe_h.C_INT, 0, sizeOfInternalBuffer$v == null ? 0 : sizeOfInternalBuffer$v);
-            Double cameraCount$v = Objects.requireNonNull(cameraCount, "cameraCount").get();
-            MemorySegment cameraCount$ = arena$.allocate(gen.ffi.device_registry_safe_h.C_DOUBLE);
-            cameraCount$.set(gen.ffi.device_registry_safe_h.C_DOUBLE, 0, cameraCount$v == null ? 0.0 : cameraCount$v);
-            Double lidarsCount$v = Objects.requireNonNull(lidarsCount, "lidarsCount").get();
-            MemorySegment lidarsCount$ = arena$.allocate(gen.ffi.device_registry_safe_h.C_DOUBLE);
-            lidarsCount$.set(gen.ffi.device_registry_safe_h.C_DOUBLE, 0, lidarsCount$v == null ? 0.0 : lidarsCount$v);
+            boolean camera$on = RecordSupport.output(camera, "camera", true);
+            MemorySegment camera$ = camera$on ? RecordSupport.inOut(camera, Camera.LAYOUT, arena$, arena$) : MemorySegment.NULL;
+            boolean lidar$on = RecordSupport.output(lidar, "lidar", true);
+            MemorySegment lidar$ = lidar$on ? RecordSupport.inOut(lidar, Lidar.LAYOUT, arena$, arena$) : MemorySegment.NULL;
+            boolean radar$on = RecordSupport.output(radar, "radar", true);
+            MemorySegment radar$ = radar$on ? RecordSupport.inOut(radar, Radar.LAYOUT, arena$, arena$) : MemorySegment.NULL;
+            boolean outPtr$on = RecordSupport.output(outPtr, "outPtr", false);
+            MemorySegment outPtr$ = outPtr$on ? arena$.allocate(ValueLayout.ADDRESS) : MemorySegment.NULL;
+            if (outPtr$on) outPtr$.set(ValueLayout.ADDRESS, 0, RecordSupport.orNull(outPtr.get()));
+            boolean sizeOfInternalBuffer$on = RecordSupport.output(sizeOfInternalBuffer, "sizeOfInternalBuffer", false);
+            MemorySegment sizeOfInternalBuffer$ = sizeOfInternalBuffer$on ? arena$.allocate(gen.ffi.device_registry_safe_h.C_INT) : MemorySegment.NULL;
+            if (sizeOfInternalBuffer$on) sizeOfInternalBuffer$.set(gen.ffi.device_registry_safe_h.C_INT, 0, sizeOfInternalBuffer.get() == null ? 0 : sizeOfInternalBuffer.get());
+            boolean cameraCount$on = RecordSupport.output(cameraCount, "cameraCount", false);
+            MemorySegment cameraCount$ = cameraCount$on ? arena$.allocate(gen.ffi.device_registry_safe_h.C_DOUBLE) : MemorySegment.NULL;
+            if (cameraCount$on) cameraCount$.set(gen.ffi.device_registry_safe_h.C_DOUBLE, 0, cameraCount.get() == null ? 0.0 : cameraCount.get());
+            boolean lidarsCount$on = RecordSupport.output(lidarsCount, "lidarsCount", false);
+            MemorySegment lidarsCount$ = lidarsCount$on ? arena$.allocate(gen.ffi.device_registry_safe_h.C_DOUBLE) : MemorySegment.NULL;
+            if (lidarsCount$on) lidarsCount$.set(gen.ffi.device_registry_safe_h.C_DOUBLE, 0, lidarsCount.get() == null ? 0.0 : lidarsCount.get());
             int status$ = gen.ffi.device_registry_safe_h.safe_updateRegistry(reqType, camera$, lidar$, radar$, timeTag, pendingEvents, ptr, outPtr$, RecordSupport.arrayArg(cameras, 500, "cameras"), RecordSupport.arrayArg(lidars, 500, "lidars"), RecordSupport.arrayArg(radars, 500, "radars"), sizeOfInternalBuffer$, cameraCount$, lidarsCount$);
             if (status$ != 0) {
                 SafeCalls.fail(status$, "updateRegistry");
                 return;
             }
-            camera.set(Camera.from(camera$));
-            lidar.set(Lidar.from(lidar$));
-            radar.set(Radar.from(radar$));
-            outPtr.set(outPtr$.get(ValueLayout.ADDRESS, 0));
-            sizeOfInternalBuffer.set(sizeOfInternalBuffer$.get(gen.ffi.device_registry_safe_h.C_INT, 0));
-            cameraCount.set(cameraCount$.get(gen.ffi.device_registry_safe_h.C_DOUBLE, 0));
-            lidarsCount.set(lidarsCount$.get(gen.ffi.device_registry_safe_h.C_DOUBLE, 0));
+            if (camera$on) camera.set(Camera.from(camera$));
+            if (lidar$on) lidar.set(Lidar.from(lidar$));
+            if (radar$on) radar.set(Radar.from(radar$));
+            if (outPtr$on) outPtr.set(outPtr$.get(ValueLayout.ADDRESS, 0));
+            if (sizeOfInternalBuffer$on) sizeOfInternalBuffer.set(sizeOfInternalBuffer$.get(gen.ffi.device_registry_safe_h.C_INT, 0));
+            if (cameraCount$on) cameraCount.set(cameraCount$.get(gen.ffi.device_registry_safe_h.C_DOUBLE, 0));
+            if (lidarsCount$on) lidarsCount.set(lidarsCount$.get(gen.ffi.device_registry_safe_h.C_DOUBLE, 0));
         } finally {
             arena$.release(mark$);
         }
