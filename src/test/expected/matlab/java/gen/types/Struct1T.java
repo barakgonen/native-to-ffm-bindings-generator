@@ -22,7 +22,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Struct1T()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Struct1T implements NativeRecord {
 
@@ -35,29 +39,30 @@ public final class Struct1T implements NativeRecord {
     private static final long total$OFFSET = RecordSupport.offset(LAYOUT, "total");
     private static final ValueLayout.OfDouble total$ELEM = (ValueLayout.OfDouble) RecordSupport.element(LAYOUT, "total", 0);
 
-    /**
-     * The empty Struct1T: every field zero, "" or {@code null}, as {@code new Struct1T()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Struct1T EMPTY = new Struct1T();
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Struct1T ZERO$ = new Struct1T();
 
-    private final int count;
-    private final Struct0T best;
-    private final double total;
+    private int count;
+    private Struct0T best;
+    private double total;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Struct1T with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Struct1T() {
         this(ZEROS$, 0);
     }
 
+    /** A new Struct1T with every field zero, as {@code new Struct1T()}: for an argument a call does not use. */
+    public static Struct1T empty() {
+        return new Struct1T();
+    }
+
     private Struct1T(Builder b$) {
-        this.count = b$.count;
-        this.best = b$.best;
-        this.total = b$.total;
+        setCount(b$.count);
+        setBest(b$.best);
+        setTotal(b$.total);
     }
 
     /** {@code int32_T count} */
@@ -65,9 +70,24 @@ public final class Struct1T implements NativeRecord {
         return count;
     }
 
+    /**
+     * Sets {@code int32_T count}.
+     */
+    public void setCount(int value) {
+        this.count = value;
+    }
+
     /** {@code struct0_T best} */
     public Struct0T getBest() {
         return best;
+    }
+
+    /**
+     * Sets {@code struct0_T best} ({@code null}: every field zero).
+     * The object itself is kept (later changes to it show here): {@code value.copy()} for a copy.
+     */
+    public void setBest(Struct0T value) {
+        this.best = value != null ? value : new Struct0T();
     }
 
     /** {@code real_T total} */
@@ -75,9 +95,16 @@ public final class Struct1T implements NativeRecord {
         return total;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code real_T total}.
+     */
+    public void setTotal(double value) {
+        this.total = value;
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -85,7 +112,17 @@ public final class Struct1T implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Struct1T copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.count = this.count;
@@ -148,26 +185,6 @@ public final class Struct1T implements NativeRecord {
         return new NativeArray<>(arena, LAYOUT, size, Struct1T::read$);
     }
 
-    /** {@code int32_T count} of element {@code index}, read in place (the struct is not copied). */
-    public static int countAt(NativeArray<Struct1T> array, int index) {
-        return array.segment().get(count$ELEM, array.offsetOf(index) + count$OFFSET);
-    }
-
-    /** Sets {@code count} of element {@code index} in place. */
-    public static void setCountAt(NativeArray<Struct1T> array, int index, int value) {
-        array.segment().set(count$ELEM, array.offsetOf(index) + count$OFFSET, value);
-    }
-
-    /** {@code real_T total} of element {@code index}, read in place (the struct is not copied). */
-    public static double totalAt(NativeArray<Struct1T> array, int index) {
-        return array.segment().get(total$ELEM, array.offsetOf(index) + total$OFFSET);
-    }
-
-    /** Sets {@code total} of element {@code index} in place. */
-    public static void setTotalAt(NativeArray<Struct1T> array, int index, double value) {
-        array.segment().set(total$ELEM, array.offsetOf(index) + total$OFFSET, value);
-    }
-
     /**
      * Writes this value into the struct at {@code offset} in {@code struct}. Unused array slots and
      * {@code null} values are written as zeros; pointed-to structs are allocated with {@code allocator}.
@@ -224,7 +241,7 @@ public final class Struct1T implements NativeRecord {
             return this;
         }
 
-        /** {@code struct0_T best} */
+        /** {@code struct0_T best} ({@code null}: every field zero) */
         public Builder best(Struct0T best) {
             this.best = best;
             return this;

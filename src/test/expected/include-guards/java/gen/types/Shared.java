@@ -20,7 +20,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Shared()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Shared implements NativeRecord {
 
@@ -30,25 +34,26 @@ public final class Shared implements NativeRecord {
     private static final long a$OFFSET = RecordSupport.offset(LAYOUT, "a");
     private static final ValueLayout.OfInt a$ELEM = (ValueLayout.OfInt) RecordSupport.element(LAYOUT, "a", 0);
 
-    /**
-     * The empty Shared: every field zero, "" or {@code null}, as {@code new Shared()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Shared EMPTY = new Shared();
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Shared ZERO$ = new Shared();
 
-    private final int a;
+    private int a;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Shared with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Shared() {
         this(ZEROS$, 0);
     }
 
+    /** A new Shared with every field zero, as {@code new Shared()}: for an argument a call does not use. */
+    public static Shared empty() {
+        return new Shared();
+    }
+
     private Shared(Builder b$) {
-        this.a = b$.a;
+        setA(b$.a);
     }
 
     /** {@code int a} */
@@ -56,9 +61,16 @@ public final class Shared implements NativeRecord {
         return a;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code int a}.
+     */
+    public void setA(int value) {
+        this.a = value;
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -66,7 +78,17 @@ public final class Shared implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Shared copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.a = this.a;
@@ -123,16 +145,6 @@ public final class Shared implements NativeRecord {
      */
     public static NativeArray<Shared> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Shared::read$);
-    }
-
-    /** {@code int a} of element {@code index}, read in place (the struct is not copied). */
-    public static int aAt(NativeArray<Shared> array, int index) {
-        return array.segment().get(a$ELEM, array.offsetOf(index) + a$OFFSET);
-    }
-
-    /** Sets {@code a} of element {@code index} in place. */
-    public static void setAAt(NativeArray<Shared> array, int index, int value) {
-        array.segment().set(a$ELEM, array.offsetOf(index) + a$OFFSET, value);
     }
 
     /**

@@ -1,0 +1,2 @@
+RecordGen: 1 struct layout matches the C++ compiler's
+RecordGen: wrote 1 classes, 0 enums, ShopApi (13 functions, 2 constants), SafeWrapper, NativeLibraryLoader (libshop.so, libshop_safe.so; SHOP_LIBRARY_DIR) to <out>/array-params-exact/java/gen/{api,types,runtime,internal}

@@ -58,9 +58,21 @@ final class CView {
             b.append(" * left out. Not bridged to Java: converted because " + String.join(", ", u.neededBy)
                     + " use(s) " + String.join(", ", u.neededFor) + ". */\n");
         }
+        // the C headers that declare the C++ built-in types it uses: bool, wchar_t, char16_t/char32_t
+        StringBuilder std = new StringBuilder();
+        if (u.needsStdbool) std.append("#include <stdbool.h>\n");
+        if (text.matches("(?s).*\\bwchar_t\\b.*")) std.append("#include <stddef.h>\n");
+        if (text.matches("(?s).*\\bchar(16|32)_t\\b.*")) {      // as <uchar.h> declares them, without what else it brings
+            std.append("#ifndef __cplusplus\n#include <stdint.h>\ntypedef uint_least16_t char16_t;\n"
+                    + "typedef uint_least32_t char32_t;\n#endif\n");
+        }
+        if (!u.guarded && u.packs()) {      // pack_begin.h: it must act on every #include, as in C++
+            b.append("/* No include guard, as in ").append(u.rel).append(": its #pragma pack acts where it is included. */\n");
+            return b.append(std).append(text).append('\n').toString();
+        }
         b.append("#ifndef ").append(guard).append('\n');
         b.append("#define ").append(guard).append("\n\n");
-        if (u.needsStdbool) b.append("#include <stdbool.h>\n\n");
+        if (!std.isEmpty()) b.append(std).append('\n');
         b.append(text).append("\n\n#endif /* ").append(guard).append(" */\n");
         return b.toString();
     }

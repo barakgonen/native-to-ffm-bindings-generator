@@ -3,6 +3,7 @@ package io.nativeffm.cpptoc;
 import io.nativeffm.cpptoc.Ast.Cond;
 import io.nativeffm.cpptoc.Ast.Edits;
 import io.nativeffm.cpptoc.Ast.Item;
+import io.nativeffm.cpptoc.Ast.Macro;
 import io.nativeffm.cpptoc.Ast.Scope;
 import io.nativeffm.cpptoc.Lexer.K;
 import io.nativeffm.cpptoc.Lexer.Tok;
@@ -60,6 +61,18 @@ final class Header {
 
     Tok t(int i) {
         return i >= 0 && i < n ? toks.get(i) : EOF;
+    }
+
+    /**
+     * Whether it has a #pragma pack: it changes the layout of the structs declared after it, in this header or in
+     * the one that includes it (pack_begin.h: "#pragma pack(push, 1)"), so its C view is needed wherever it is
+     * included, even though it defines nothing.
+     */
+    boolean packs() {
+        for (Tok x : toks) {
+            if (x.kind() == K.DIRECTIVE && x.text().matches("(?s)#\\s*pragma\\s+pack\\b.*")) return true;
+        }
+        return false;
     }
 
     int line(int tok) {
@@ -132,6 +145,107 @@ final class Header {
         }
     }
 
+    /**
+     * Like skipAttributes, and also past the macros that expand to attributes only (PACKED, ALIGN(8): see
+     * Translation.attributeMacros): for struct heads, the declarators after a struct body, and data members.
+     */
+    int skipLayoutAttributes(int i) {
+        i = skipAttributes(i);
+        while (t(i).ident() && tr.attributeMacros.containsKey(t(i).text())) {
+            Macro m = tr.attributeMacros.get(t(i).text());
+            i = sig(i + 1);
+            if (m.fnLike() && t(i).is("(")) i = sig(skipBalanced(i));
+            i = skipAttributes(i);
+        }
+        return i;
+    }
+
+    /**
+     * The text of [from, to] with the attribute macros in it expanded (PACKED -> __attribute__((packed)),
+     * ALIGN(8) -> __attribute__((aligned(8)))), for reading the layout attributes it holds.
+     */
+    String expandAttributeMacros(int from, int to) {
+        StringBuilder b = new StringBuilder();
+        for (int i = from; i <= to && i < n; i++) {
+            Tok x = t(i);
+            if (x.kind() == Lexer.K.COMMENT) continue;
+            Macro m = x.ident() ? tr.attributeMacros.get(x.text()) : null;
+            if (m == null) {
+                b.append(x.text()).append(' ');
+                continue;
+            }
+            String value = m.value();
+            int next = sig(i + 1);
+            if (m.fnLike() && t(next).is("(")) {                // ALIGN(8): the parameters, substituted
+                int close = skipBalanced(next) - 1;
+                List<String> args = new ArrayList<>();
+                StringBuilder a = new StringBuilder();
+                int depth = 0;
+                for (int j = next + 1; j < close; j++) {
+                    Tok y = t(j);
+                    if (y.is(",") && depth == 0) {
+                        args.add(a.toString().strip());
+                        a.setLength(0);
+                        continue;
+                    }
+                    if (y.is("(")) depth++;
+                    if (y.is(")")) depth--;
+                    a.append(y.text()).append(' ');
+                }
+                args.add(a.toString().strip());
+                value = substitute(m, args);
+                i = close;
+            }
+            b.append(expandValue(value, 0)).append(' ');
+        }
+        return b.toString();
+    }
+
+    /** A fn-like attribute macro's value with its parameters replaced by args. */
+    private String substitute(Macro m, List<String> args) {
+        List<String> params = tr.attributeMacroParams.getOrDefault(m.name(), List.of());
+        String v = m.value();
+        for (int k = 0; k < params.size() && k < args.size(); k++) {
+            v = v.replaceAll("\\b" + java.util.regex.Pattern.quote(params.get(k)) + "\\b", java.util.regex.Matcher.quoteReplacement(args.get(k)));
+        }
+        return v;
+    }
+
+    /** Attribute macros inside a macro's value, expanded (NET_PACKED_ALIGN4 -> NET_PACKED NET_ALIGN(4) -> ...). */
+    private String expandValue(String value, int depth) {
+        if (depth > 8) return value;
+        List<Tok> ts = Lexer.lex(value).stream().filter(y -> y.kind() != Lexer.K.COMMENT).toList();
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < ts.size(); i++) {
+            Tok y = ts.get(i);
+            Macro m = y.ident() ? tr.attributeMacros.get(y.text()) : null;
+            if (m == null) {
+                b.append(y.text()).append(' ');
+            } else if (!m.fnLike()) {
+                b.append(expandValue(m.value(), depth + 1)).append(' ');
+            } else if (i + 1 < ts.size() && ts.get(i + 1).is("(")) {   // NET_ALIGN(4)
+                List<String> args = new ArrayList<>();
+                StringBuilder a = new StringBuilder();
+                int d = 0, j = i + 1;
+                for (; j < ts.size(); j++) {
+                    Tok z = ts.get(j);
+                    if (z.is("(") && d++ == 0) continue;
+                    if (z.is(")") && --d == 0) break;
+                    if (z.is(",") && d == 1) {
+                        args.add(a.toString().strip());
+                        a.setLength(0);
+                        continue;
+                    }
+                    a.append(z.text()).append(' ');
+                }
+                args.add(a.toString().strip());
+                b.append(expandValue(substitute(m, args), depth + 1)).append(' ');
+                i = j;
+            }
+        }
+        return b.toString();
+    }
+
     /** The last comment on the same line right after token i, or i. */
     int trailingComments(int i) {
         while (i + 1 < n && toks.get(i + 1).kind() == K.COMMENT
@@ -186,7 +300,7 @@ final class Header {
         List<String> r = new ArrayList<>();
         for (Iterator<Cond> it = conds.descendingIterator(); it.hasNext(); ) {
             Cond c = it.next();
-            if (c.cxx) continue;
+            if (c.cxx || c.guard) continue;                      // a definition guard holds where it is declared
             StringBuilder b = new StringBuilder();
             for (String prev : c.previous) b.append(b.isEmpty() ? "" : " && ").append("!(").append(prev).append(")");
             if (c.current != null) b.append(b.isEmpty() ? "" : " && ").append("(").append(c.current).append(")");

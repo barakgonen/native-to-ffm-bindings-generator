@@ -1,4 +1,7 @@
 RecordGen: 3 struct layouts match the C++ compiler's
 warning: cannot read the layout of Item: java.lang.ExceptionInInitializerError
+warning: nasty::countItems.items: an array of Item, which Java sees only as a handle (its layout is not in jextract's output): passed as a MemorySegment
+warning: nasty::forEach.items: an array of Item, which Java sees only as a handle (its layout is not in jextract's output): passed as a MemorySegment
+warning: nasty::fill.items: an array of Item, which Java sees only as a handle (its layout is not in jextract's output): passed as a MemorySegment
 warning: nasty.h: type Item not found in the jextract output: Java gets it as a handle, not a value class
 RecordGen: wrote 3 classes, 4 enums, 6 handles, NastyApi (30 functions, 5 constants), SafeWrapper, NativeLibraryLoader (libnasty.so, libnasty_safe.so; NASTY_LIBRARY_DIR) to <out>/cpp-features/java/gen/{api,types,runtime,internal}

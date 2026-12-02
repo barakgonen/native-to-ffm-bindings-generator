@@ -59,7 +59,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Big()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Big implements NativeRecord {
 
@@ -163,14 +167,14 @@ public final class Big implements NativeRecord {
     private static final long c39$OFFSET = RecordSupport.offset(LAYOUT, "c39");
     private static final ValueLayout.OfInt c39$ELEM = (ValueLayout.OfInt) RecordSupport.element(LAYOUT, "c39", 0);
 
-    /**
-     * The empty Big: every field zero, "" or {@code null}, as {@code new Big()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Big EMPTY = new Big();
+    private static final RecordSupport.ListSpec<Integer> a5$SPEC0 = new RecordSupport.ListSpec<>(A5_MAX_SIZE, "a5", false, null, () -> 0);
+    private static final RecordSupport.ListSpec<Integer> a13$SPEC0 = new RecordSupport.ListSpec<>(A13_MAX_SIZE, "a13", false, null, () -> 0);
+    private static final RecordSupport.ListSpec<Integer> a21$SPEC0 = new RecordSupport.ListSpec<>(A21_MAX_SIZE, "a21", false, null, () -> 0);
+    private static final RecordSupport.ListSpec<Integer> a29$SPEC0 = new RecordSupport.ListSpec<>(A29_MAX_SIZE, "a29", false, null, () -> 0);
+    private static final RecordSupport.ListSpec<Integer> a37$SPEC0 = new RecordSupport.ListSpec<>(A37_MAX_SIZE, "a37", false, null, () -> 0);
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Big ZERO$ = new Big();
 
-    // not final: with 40 fields, they are assigned in chunk methods
-    // that keep every method small enough to be JIT-compiled (immutable all the same: no setters)
     private int i0;
     private double d1;
     private long l2;
@@ -218,12 +222,16 @@ public final class Big implements NativeRecord {
     private int c39$value;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Big with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Big() {
         this(ZEROS$, 0);
+    }
+
+    /** A new Big with every field zero, as {@code new Big()}: for an argument a call does not use. */
+    public static Big empty() {
+        return new Big();
     }
 
     private Big(Builder b$) {
@@ -232,54 +240,54 @@ public final class Big implements NativeRecord {
     }
 
     private void init$0(Builder b$) {
-        this.i0 = b$.i0;
-        this.d1 = b$.d1;
-        this.l2 = b$.l2;
-        this.f3 = b$.f3;
-        this.p4 = b$.p4;
-        this.a5 = RecordSupport.list(b$.a5, A5_MAX_SIZE, "a5", false, null);
-        this.s6 = RecordSupport.checkString(b$.s6, S6_MAX_LENGTH, "s6");
-        this.c7 = b$.c7;
+        setI0(b$.i0);
+        setD1(b$.d1);
+        setL2(b$.l2);
+        setF3(b$.f3);
+        setP4(b$.p4);
+        setA5(b$.a5);
+        setS6(b$.s6);
         this.c7$value = b$.c7$value;
-        this.i8 = b$.i8;
-        this.d9 = b$.d9;
-        this.l10 = b$.l10;
-        this.f11 = b$.f11;
-        this.p12 = b$.p12;
-        this.a13 = RecordSupport.list(b$.a13, A13_MAX_SIZE, "a13", false, null);
-        this.s14 = RecordSupport.checkString(b$.s14, S14_MAX_LENGTH, "s14");
-        this.c15 = b$.c15;
+        this.c7 = Color.ofOrNull(b$.c7$value);
+        setI8(b$.i8);
+        setD9(b$.d9);
+        setL10(b$.l10);
+        setF11(b$.f11);
+        setP12(b$.p12);
+        setA13(b$.a13);
+        setS14(b$.s14);
         this.c15$value = b$.c15$value;
-        this.i16 = b$.i16;
-        this.d17 = b$.d17;
-        this.l18 = b$.l18;
-        this.f19 = b$.f19;
-        this.p20 = b$.p20;
-        this.a21 = RecordSupport.list(b$.a21, A21_MAX_SIZE, "a21", false, null);
-        this.s22 = RecordSupport.checkString(b$.s22, S22_MAX_LENGTH, "s22");
-        this.c23 = b$.c23;
+        this.c15 = Color.ofOrNull(b$.c15$value);
+        setI16(b$.i16);
+        setD17(b$.d17);
+        setL18(b$.l18);
+        setF19(b$.f19);
+        setP20(b$.p20);
+        setA21(b$.a21);
+        setS22(b$.s22);
         this.c23$value = b$.c23$value;
-        this.i24 = b$.i24;
-        this.d25 = b$.d25;
-        this.l26 = b$.l26;
-        this.f27 = b$.f27;
-        this.p28 = b$.p28;
-        this.a29 = RecordSupport.list(b$.a29, A29_MAX_SIZE, "a29", false, null);
-        this.s30 = RecordSupport.checkString(b$.s30, S30_MAX_LENGTH, "s30");
-        this.c31 = b$.c31;
+        this.c23 = Color.ofOrNull(b$.c23$value);
+        setI24(b$.i24);
+        setD25(b$.d25);
+        setL26(b$.l26);
+        setF27(b$.f27);
+        setP28(b$.p28);
+        setA29(b$.a29);
+        setS30(b$.s30);
         this.c31$value = b$.c31$value;
+        this.c31 = Color.ofOrNull(b$.c31$value);
     }
 
     private void init$1(Builder b$) {
-        this.i32 = b$.i32;
-        this.d33 = b$.d33;
-        this.l34 = b$.l34;
-        this.f35 = b$.f35;
-        this.p36 = b$.p36;
-        this.a37 = RecordSupport.list(b$.a37, A37_MAX_SIZE, "a37", false, null);
-        this.s38 = RecordSupport.checkString(b$.s38, S38_MAX_LENGTH, "s38");
-        this.c39 = b$.c39;
+        setI32(b$.i32);
+        setD33(b$.d33);
+        setL34(b$.l34);
+        setF35(b$.f35);
+        setP36(b$.p36);
+        setA37(b$.a37);
+        setS38(b$.s38);
         this.c39$value = b$.c39$value;
+        this.c39 = Color.ofOrNull(b$.c39$value);
     }
 
     /** {@code int i0} */
@@ -287,9 +295,23 @@ public final class Big implements NativeRecord {
         return i0;
     }
 
+    /**
+     * Sets {@code int i0}.
+     */
+    public void setI0(int value) {
+        this.i0 = value;
+    }
+
     /** {@code double d1} */
     public double getD1() {
         return d1;
+    }
+
+    /**
+     * Sets {@code double d1}.
+     */
+    public void setD1(double value) {
+        this.d1 = value;
     }
 
     /** {@code int64_t l2} */
@@ -297,9 +319,23 @@ public final class Big implements NativeRecord {
         return l2;
     }
 
+    /**
+     * Sets {@code int64_t l2}.
+     */
+    public void setL2(long value) {
+        this.l2 = value;
+    }
+
     /** {@code float f3} */
     public float getF3() {
         return f3;
+    }
+
+    /**
+     * Sets {@code float f3}.
+     */
+    public void setF3(float value) {
+        this.f3 = value;
     }
 
     /** {@code Point p4} */
@@ -307,9 +343,25 @@ public final class Big implements NativeRecord {
         return p4;
     }
 
-    /** {@code int a5[3]} (at most 3 elements) */
+    /**
+     * Sets {@code Point p4} ({@code null}: every field zero).
+     * The object itself is kept (later changes to it show here): {@code value.copy()} for a copy.
+     */
+    public void setP4(Point value) {
+        this.p4 = value != null ? value : new Point();
+    }
+
+    /** {@code int a5[3]} (3 elements) */
     public List<Integer> getA5() {
         return a5;
+    }
+
+    /**
+     * Sets {@code int a5[3]} (at most 3 elements: the rest are zero).
+     * The list is copied: change elements later with {@code getA5().set(i, v)}.
+     */
+    public void setA5(List<Integer> value) {
+        this.a5 = a5$SPEC0.copyOf(value);
     }
 
     /** {@code char s6[8]} (at most 7 UTF-8 bytes) */
@@ -317,9 +369,28 @@ public final class Big implements NativeRecord {
         return s6;
     }
 
+    /**
+     * Sets {@code char s6[8]} (at most 7 UTF-8 bytes).
+     */
+    public void setS6(String value) {
+        this.s6 = RecordSupport.checkString(value, S6_MAX_LENGTH, "s6");
+    }
+
     /** {@code Color c7} */
     public Color getC7() {
         return c7;
+    }
+
+    /** Sets {@code Color c7} ({@code null}: 0, as C's zero bytes read). */
+    public void setC7(Color value) {
+        this.c7$value = value == null ? 0 : value.value();
+        this.c7 = value != null ? value : Color.ofOrNull(0);
+    }
+
+    /** Sets {@code Color c7} by its C value, which may be one that {@link Color} has no constant for. */
+    public void setC7Value(int value) {
+        this.c7 = Color.ofOrNull(value);
+        this.c7$value = value;
     }
 
     /**
@@ -336,9 +407,23 @@ public final class Big implements NativeRecord {
         return i8;
     }
 
+    /**
+     * Sets {@code int i8}.
+     */
+    public void setI8(int value) {
+        this.i8 = value;
+    }
+
     /** {@code double d9} */
     public double getD9() {
         return d9;
+    }
+
+    /**
+     * Sets {@code double d9}.
+     */
+    public void setD9(double value) {
+        this.d9 = value;
     }
 
     /** {@code int64_t l10} */
@@ -346,9 +431,23 @@ public final class Big implements NativeRecord {
         return l10;
     }
 
+    /**
+     * Sets {@code int64_t l10}.
+     */
+    public void setL10(long value) {
+        this.l10 = value;
+    }
+
     /** {@code float f11} */
     public float getF11() {
         return f11;
+    }
+
+    /**
+     * Sets {@code float f11}.
+     */
+    public void setF11(float value) {
+        this.f11 = value;
     }
 
     /** {@code Point p12} */
@@ -356,9 +455,25 @@ public final class Big implements NativeRecord {
         return p12;
     }
 
-    /** {@code int a13[3]} (at most 3 elements) */
+    /**
+     * Sets {@code Point p12} ({@code null}: every field zero).
+     * The object itself is kept (later changes to it show here): {@code value.copy()} for a copy.
+     */
+    public void setP12(Point value) {
+        this.p12 = value != null ? value : new Point();
+    }
+
+    /** {@code int a13[3]} (3 elements) */
     public List<Integer> getA13() {
         return a13;
+    }
+
+    /**
+     * Sets {@code int a13[3]} (at most 3 elements: the rest are zero).
+     * The list is copied: change elements later with {@code getA13().set(i, v)}.
+     */
+    public void setA13(List<Integer> value) {
+        this.a13 = a13$SPEC0.copyOf(value);
     }
 
     /** {@code char s14[8]} (at most 7 UTF-8 bytes) */
@@ -366,9 +481,28 @@ public final class Big implements NativeRecord {
         return s14;
     }
 
+    /**
+     * Sets {@code char s14[8]} (at most 7 UTF-8 bytes).
+     */
+    public void setS14(String value) {
+        this.s14 = RecordSupport.checkString(value, S14_MAX_LENGTH, "s14");
+    }
+
     /** {@code Color c15} */
     public Color getC15() {
         return c15;
+    }
+
+    /** Sets {@code Color c15} ({@code null}: 0, as C's zero bytes read). */
+    public void setC15(Color value) {
+        this.c15$value = value == null ? 0 : value.value();
+        this.c15 = value != null ? value : Color.ofOrNull(0);
+    }
+
+    /** Sets {@code Color c15} by its C value, which may be one that {@link Color} has no constant for. */
+    public void setC15Value(int value) {
+        this.c15 = Color.ofOrNull(value);
+        this.c15$value = value;
     }
 
     /**
@@ -385,9 +519,23 @@ public final class Big implements NativeRecord {
         return i16;
     }
 
+    /**
+     * Sets {@code int i16}.
+     */
+    public void setI16(int value) {
+        this.i16 = value;
+    }
+
     /** {@code double d17} */
     public double getD17() {
         return d17;
+    }
+
+    /**
+     * Sets {@code double d17}.
+     */
+    public void setD17(double value) {
+        this.d17 = value;
     }
 
     /** {@code int64_t l18} */
@@ -395,9 +543,23 @@ public final class Big implements NativeRecord {
         return l18;
     }
 
+    /**
+     * Sets {@code int64_t l18}.
+     */
+    public void setL18(long value) {
+        this.l18 = value;
+    }
+
     /** {@code float f19} */
     public float getF19() {
         return f19;
+    }
+
+    /**
+     * Sets {@code float f19}.
+     */
+    public void setF19(float value) {
+        this.f19 = value;
     }
 
     /** {@code Point p20} */
@@ -405,9 +567,25 @@ public final class Big implements NativeRecord {
         return p20;
     }
 
-    /** {@code int a21[3]} (at most 3 elements) */
+    /**
+     * Sets {@code Point p20} ({@code null}: every field zero).
+     * The object itself is kept (later changes to it show here): {@code value.copy()} for a copy.
+     */
+    public void setP20(Point value) {
+        this.p20 = value != null ? value : new Point();
+    }
+
+    /** {@code int a21[3]} (3 elements) */
     public List<Integer> getA21() {
         return a21;
+    }
+
+    /**
+     * Sets {@code int a21[3]} (at most 3 elements: the rest are zero).
+     * The list is copied: change elements later with {@code getA21().set(i, v)}.
+     */
+    public void setA21(List<Integer> value) {
+        this.a21 = a21$SPEC0.copyOf(value);
     }
 
     /** {@code char s22[8]} (at most 7 UTF-8 bytes) */
@@ -415,9 +593,28 @@ public final class Big implements NativeRecord {
         return s22;
     }
 
+    /**
+     * Sets {@code char s22[8]} (at most 7 UTF-8 bytes).
+     */
+    public void setS22(String value) {
+        this.s22 = RecordSupport.checkString(value, S22_MAX_LENGTH, "s22");
+    }
+
     /** {@code Color c23} */
     public Color getC23() {
         return c23;
+    }
+
+    /** Sets {@code Color c23} ({@code null}: 0, as C's zero bytes read). */
+    public void setC23(Color value) {
+        this.c23$value = value == null ? 0 : value.value();
+        this.c23 = value != null ? value : Color.ofOrNull(0);
+    }
+
+    /** Sets {@code Color c23} by its C value, which may be one that {@link Color} has no constant for. */
+    public void setC23Value(int value) {
+        this.c23 = Color.ofOrNull(value);
+        this.c23$value = value;
     }
 
     /**
@@ -434,9 +631,23 @@ public final class Big implements NativeRecord {
         return i24;
     }
 
+    /**
+     * Sets {@code int i24}.
+     */
+    public void setI24(int value) {
+        this.i24 = value;
+    }
+
     /** {@code double d25} */
     public double getD25() {
         return d25;
+    }
+
+    /**
+     * Sets {@code double d25}.
+     */
+    public void setD25(double value) {
+        this.d25 = value;
     }
 
     /** {@code int64_t l26} */
@@ -444,9 +655,23 @@ public final class Big implements NativeRecord {
         return l26;
     }
 
+    /**
+     * Sets {@code int64_t l26}.
+     */
+    public void setL26(long value) {
+        this.l26 = value;
+    }
+
     /** {@code float f27} */
     public float getF27() {
         return f27;
+    }
+
+    /**
+     * Sets {@code float f27}.
+     */
+    public void setF27(float value) {
+        this.f27 = value;
     }
 
     /** {@code Point p28} */
@@ -454,9 +679,25 @@ public final class Big implements NativeRecord {
         return p28;
     }
 
-    /** {@code int a29[3]} (at most 3 elements) */
+    /**
+     * Sets {@code Point p28} ({@code null}: every field zero).
+     * The object itself is kept (later changes to it show here): {@code value.copy()} for a copy.
+     */
+    public void setP28(Point value) {
+        this.p28 = value != null ? value : new Point();
+    }
+
+    /** {@code int a29[3]} (3 elements) */
     public List<Integer> getA29() {
         return a29;
+    }
+
+    /**
+     * Sets {@code int a29[3]} (at most 3 elements: the rest are zero).
+     * The list is copied: change elements later with {@code getA29().set(i, v)}.
+     */
+    public void setA29(List<Integer> value) {
+        this.a29 = a29$SPEC0.copyOf(value);
     }
 
     /** {@code char s30[8]} (at most 7 UTF-8 bytes) */
@@ -464,9 +705,28 @@ public final class Big implements NativeRecord {
         return s30;
     }
 
+    /**
+     * Sets {@code char s30[8]} (at most 7 UTF-8 bytes).
+     */
+    public void setS30(String value) {
+        this.s30 = RecordSupport.checkString(value, S30_MAX_LENGTH, "s30");
+    }
+
     /** {@code Color c31} */
     public Color getC31() {
         return c31;
+    }
+
+    /** Sets {@code Color c31} ({@code null}: 0, as C's zero bytes read). */
+    public void setC31(Color value) {
+        this.c31$value = value == null ? 0 : value.value();
+        this.c31 = value != null ? value : Color.ofOrNull(0);
+    }
+
+    /** Sets {@code Color c31} by its C value, which may be one that {@link Color} has no constant for. */
+    public void setC31Value(int value) {
+        this.c31 = Color.ofOrNull(value);
+        this.c31$value = value;
     }
 
     /**
@@ -483,9 +743,23 @@ public final class Big implements NativeRecord {
         return i32;
     }
 
+    /**
+     * Sets {@code int i32}.
+     */
+    public void setI32(int value) {
+        this.i32 = value;
+    }
+
     /** {@code double d33} */
     public double getD33() {
         return d33;
+    }
+
+    /**
+     * Sets {@code double d33}.
+     */
+    public void setD33(double value) {
+        this.d33 = value;
     }
 
     /** {@code int64_t l34} */
@@ -493,9 +767,23 @@ public final class Big implements NativeRecord {
         return l34;
     }
 
+    /**
+     * Sets {@code int64_t l34}.
+     */
+    public void setL34(long value) {
+        this.l34 = value;
+    }
+
     /** {@code float f35} */
     public float getF35() {
         return f35;
+    }
+
+    /**
+     * Sets {@code float f35}.
+     */
+    public void setF35(float value) {
+        this.f35 = value;
     }
 
     /** {@code Point p36} */
@@ -503,9 +791,25 @@ public final class Big implements NativeRecord {
         return p36;
     }
 
-    /** {@code int a37[3]} (at most 3 elements) */
+    /**
+     * Sets {@code Point p36} ({@code null}: every field zero).
+     * The object itself is kept (later changes to it show here): {@code value.copy()} for a copy.
+     */
+    public void setP36(Point value) {
+        this.p36 = value != null ? value : new Point();
+    }
+
+    /** {@code int a37[3]} (3 elements) */
     public List<Integer> getA37() {
         return a37;
+    }
+
+    /**
+     * Sets {@code int a37[3]} (at most 3 elements: the rest are zero).
+     * The list is copied: change elements later with {@code getA37().set(i, v)}.
+     */
+    public void setA37(List<Integer> value) {
+        this.a37 = a37$SPEC0.copyOf(value);
     }
 
     /** {@code char s38[8]} (at most 7 UTF-8 bytes) */
@@ -513,9 +817,28 @@ public final class Big implements NativeRecord {
         return s38;
     }
 
+    /**
+     * Sets {@code char s38[8]} (at most 7 UTF-8 bytes).
+     */
+    public void setS38(String value) {
+        this.s38 = RecordSupport.checkString(value, S38_MAX_LENGTH, "s38");
+    }
+
     /** {@code Color c39} */
     public Color getC39() {
         return c39;
+    }
+
+    /** Sets {@code Color c39} ({@code null}: 0, as C's zero bytes read). */
+    public void setC39(Color value) {
+        this.c39$value = value == null ? 0 : value.value();
+        this.c39 = value != null ? value : Color.ofOrNull(0);
+    }
+
+    /** Sets {@code Color c39} by its C value, which may be one that {@link Color} has no constant for. */
+    public void setC39Value(int value) {
+        this.c39 = Color.ofOrNull(value);
+        this.c39$value = value;
     }
 
     /**
@@ -527,9 +850,9 @@ public final class Big implements NativeRecord {
         return c39$value;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -537,7 +860,17 @@ public final class Big implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Big copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         toBuilder$0(b$);
@@ -612,7 +945,7 @@ public final class Big implements NativeRecord {
             for (int i$0 = 0; i$0 < 3; i$0++) {
                 a$0[i$0] = struct.get(a5$ELEM, base$ + a5$OFFSET + i$0 * a5$STRIDE0);
             }
-            this.a5 = RecordSupport.listOf(a$0);
+            this.a5 = a5$SPEC0.adopt(a$0);
         }
         this.s6 = RecordSupport.readString(struct, base$ + s6$OFFSET, 8);
         this.c7 = Color.ofOrNull(this.c7$value = struct.get(c7$ELEM, base$ + c7$OFFSET));
@@ -626,7 +959,7 @@ public final class Big implements NativeRecord {
             for (int i$0 = 0; i$0 < 3; i$0++) {
                 a$0[i$0] = struct.get(a13$ELEM, base$ + a13$OFFSET + i$0 * a13$STRIDE0);
             }
-            this.a13 = RecordSupport.listOf(a$0);
+            this.a13 = a13$SPEC0.adopt(a$0);
         }
         this.s14 = RecordSupport.readString(struct, base$ + s14$OFFSET, 8);
         this.c15 = Color.ofOrNull(this.c15$value = struct.get(c15$ELEM, base$ + c15$OFFSET));
@@ -640,7 +973,7 @@ public final class Big implements NativeRecord {
             for (int i$0 = 0; i$0 < 3; i$0++) {
                 a$0[i$0] = struct.get(a21$ELEM, base$ + a21$OFFSET + i$0 * a21$STRIDE0);
             }
-            this.a21 = RecordSupport.listOf(a$0);
+            this.a21 = a21$SPEC0.adopt(a$0);
         }
         this.s22 = RecordSupport.readString(struct, base$ + s22$OFFSET, 8);
         this.c23 = Color.ofOrNull(this.c23$value = struct.get(c23$ELEM, base$ + c23$OFFSET));
@@ -654,7 +987,7 @@ public final class Big implements NativeRecord {
             for (int i$0 = 0; i$0 < 3; i$0++) {
                 a$0[i$0] = struct.get(a29$ELEM, base$ + a29$OFFSET + i$0 * a29$STRIDE0);
             }
-            this.a29 = RecordSupport.listOf(a$0);
+            this.a29 = a29$SPEC0.adopt(a$0);
         }
         this.s30 = RecordSupport.readString(struct, base$ + s30$OFFSET, 8);
         this.c31 = Color.ofOrNull(this.c31$value = struct.get(c31$ELEM, base$ + c31$OFFSET));
@@ -671,7 +1004,7 @@ public final class Big implements NativeRecord {
             for (int i$0 = 0; i$0 < 3; i$0++) {
                 a$0[i$0] = struct.get(a37$ELEM, base$ + a37$OFFSET + i$0 * a37$STRIDE0);
             }
-            this.a37 = RecordSupport.listOf(a$0);
+            this.a37 = a37$SPEC0.adopt(a$0);
         }
         this.s38 = RecordSupport.readString(struct, base$ + s38$OFFSET, 8);
         this.c39 = Color.ofOrNull(this.c39$value = struct.get(c39$ELEM, base$ + c39$OFFSET));
@@ -723,256 +1056,6 @@ public final class Big implements NativeRecord {
      */
     public static NativeArray<Big> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Big::read$);
-    }
-
-    /** {@code int i0} of element {@code index}, read in place (the struct is not copied). */
-    public static int i0At(NativeArray<Big> array, int index) {
-        return array.segment().get(i0$ELEM, array.offsetOf(index) + i0$OFFSET);
-    }
-
-    /** Sets {@code i0} of element {@code index} in place. */
-    public static void setI0At(NativeArray<Big> array, int index, int value) {
-        array.segment().set(i0$ELEM, array.offsetOf(index) + i0$OFFSET, value);
-    }
-
-    /** {@code double d1} of element {@code index}, read in place (the struct is not copied). */
-    public static double d1At(NativeArray<Big> array, int index) {
-        return array.segment().get(d1$ELEM, array.offsetOf(index) + d1$OFFSET);
-    }
-
-    /** Sets {@code d1} of element {@code index} in place. */
-    public static void setD1At(NativeArray<Big> array, int index, double value) {
-        array.segment().set(d1$ELEM, array.offsetOf(index) + d1$OFFSET, value);
-    }
-
-    /** {@code int64_t l2} of element {@code index}, read in place (the struct is not copied). */
-    public static long l2At(NativeArray<Big> array, int index) {
-        return array.segment().get(l2$ELEM, array.offsetOf(index) + l2$OFFSET);
-    }
-
-    /** Sets {@code l2} of element {@code index} in place. */
-    public static void setL2At(NativeArray<Big> array, int index, long value) {
-        array.segment().set(l2$ELEM, array.offsetOf(index) + l2$OFFSET, value);
-    }
-
-    /** {@code float f3} of element {@code index}, read in place (the struct is not copied). */
-    public static float f3At(NativeArray<Big> array, int index) {
-        return array.segment().get(f3$ELEM, array.offsetOf(index) + f3$OFFSET);
-    }
-
-    /** Sets {@code f3} of element {@code index} in place. */
-    public static void setF3At(NativeArray<Big> array, int index, float value) {
-        array.segment().set(f3$ELEM, array.offsetOf(index) + f3$OFFSET, value);
-    }
-
-    /** {@code Color c7} of element {@code index}, read in place (the struct is not copied). */
-    public static Color c7At(NativeArray<Big> array, int index) {
-        return Color.ofOrNull(array.segment().get(c7$ELEM, array.offsetOf(index) + c7$OFFSET));
-    }
-
-    /** Sets {@code c7} of element {@code index} in place. */
-    public static void setC7At(NativeArray<Big> array, int index, Color value) {
-        array.segment().set(c7$ELEM, array.offsetOf(index) + c7$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
-    }
-
-    /** {@code int i8} of element {@code index}, read in place (the struct is not copied). */
-    public static int i8At(NativeArray<Big> array, int index) {
-        return array.segment().get(i8$ELEM, array.offsetOf(index) + i8$OFFSET);
-    }
-
-    /** Sets {@code i8} of element {@code index} in place. */
-    public static void setI8At(NativeArray<Big> array, int index, int value) {
-        array.segment().set(i8$ELEM, array.offsetOf(index) + i8$OFFSET, value);
-    }
-
-    /** {@code double d9} of element {@code index}, read in place (the struct is not copied). */
-    public static double d9At(NativeArray<Big> array, int index) {
-        return array.segment().get(d9$ELEM, array.offsetOf(index) + d9$OFFSET);
-    }
-
-    /** Sets {@code d9} of element {@code index} in place. */
-    public static void setD9At(NativeArray<Big> array, int index, double value) {
-        array.segment().set(d9$ELEM, array.offsetOf(index) + d9$OFFSET, value);
-    }
-
-    /** {@code int64_t l10} of element {@code index}, read in place (the struct is not copied). */
-    public static long l10At(NativeArray<Big> array, int index) {
-        return array.segment().get(l10$ELEM, array.offsetOf(index) + l10$OFFSET);
-    }
-
-    /** Sets {@code l10} of element {@code index} in place. */
-    public static void setL10At(NativeArray<Big> array, int index, long value) {
-        array.segment().set(l10$ELEM, array.offsetOf(index) + l10$OFFSET, value);
-    }
-
-    /** {@code float f11} of element {@code index}, read in place (the struct is not copied). */
-    public static float f11At(NativeArray<Big> array, int index) {
-        return array.segment().get(f11$ELEM, array.offsetOf(index) + f11$OFFSET);
-    }
-
-    /** Sets {@code f11} of element {@code index} in place. */
-    public static void setF11At(NativeArray<Big> array, int index, float value) {
-        array.segment().set(f11$ELEM, array.offsetOf(index) + f11$OFFSET, value);
-    }
-
-    /** {@code Color c15} of element {@code index}, read in place (the struct is not copied). */
-    public static Color c15At(NativeArray<Big> array, int index) {
-        return Color.ofOrNull(array.segment().get(c15$ELEM, array.offsetOf(index) + c15$OFFSET));
-    }
-
-    /** Sets {@code c15} of element {@code index} in place. */
-    public static void setC15At(NativeArray<Big> array, int index, Color value) {
-        array.segment().set(c15$ELEM, array.offsetOf(index) + c15$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
-    }
-
-    /** {@code int i16} of element {@code index}, read in place (the struct is not copied). */
-    public static int i16At(NativeArray<Big> array, int index) {
-        return array.segment().get(i16$ELEM, array.offsetOf(index) + i16$OFFSET);
-    }
-
-    /** Sets {@code i16} of element {@code index} in place. */
-    public static void setI16At(NativeArray<Big> array, int index, int value) {
-        array.segment().set(i16$ELEM, array.offsetOf(index) + i16$OFFSET, value);
-    }
-
-    /** {@code double d17} of element {@code index}, read in place (the struct is not copied). */
-    public static double d17At(NativeArray<Big> array, int index) {
-        return array.segment().get(d17$ELEM, array.offsetOf(index) + d17$OFFSET);
-    }
-
-    /** Sets {@code d17} of element {@code index} in place. */
-    public static void setD17At(NativeArray<Big> array, int index, double value) {
-        array.segment().set(d17$ELEM, array.offsetOf(index) + d17$OFFSET, value);
-    }
-
-    /** {@code int64_t l18} of element {@code index}, read in place (the struct is not copied). */
-    public static long l18At(NativeArray<Big> array, int index) {
-        return array.segment().get(l18$ELEM, array.offsetOf(index) + l18$OFFSET);
-    }
-
-    /** Sets {@code l18} of element {@code index} in place. */
-    public static void setL18At(NativeArray<Big> array, int index, long value) {
-        array.segment().set(l18$ELEM, array.offsetOf(index) + l18$OFFSET, value);
-    }
-
-    /** {@code float f19} of element {@code index}, read in place (the struct is not copied). */
-    public static float f19At(NativeArray<Big> array, int index) {
-        return array.segment().get(f19$ELEM, array.offsetOf(index) + f19$OFFSET);
-    }
-
-    /** Sets {@code f19} of element {@code index} in place. */
-    public static void setF19At(NativeArray<Big> array, int index, float value) {
-        array.segment().set(f19$ELEM, array.offsetOf(index) + f19$OFFSET, value);
-    }
-
-    /** {@code Color c23} of element {@code index}, read in place (the struct is not copied). */
-    public static Color c23At(NativeArray<Big> array, int index) {
-        return Color.ofOrNull(array.segment().get(c23$ELEM, array.offsetOf(index) + c23$OFFSET));
-    }
-
-    /** Sets {@code c23} of element {@code index} in place. */
-    public static void setC23At(NativeArray<Big> array, int index, Color value) {
-        array.segment().set(c23$ELEM, array.offsetOf(index) + c23$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
-    }
-
-    /** {@code int i24} of element {@code index}, read in place (the struct is not copied). */
-    public static int i24At(NativeArray<Big> array, int index) {
-        return array.segment().get(i24$ELEM, array.offsetOf(index) + i24$OFFSET);
-    }
-
-    /** Sets {@code i24} of element {@code index} in place. */
-    public static void setI24At(NativeArray<Big> array, int index, int value) {
-        array.segment().set(i24$ELEM, array.offsetOf(index) + i24$OFFSET, value);
-    }
-
-    /** {@code double d25} of element {@code index}, read in place (the struct is not copied). */
-    public static double d25At(NativeArray<Big> array, int index) {
-        return array.segment().get(d25$ELEM, array.offsetOf(index) + d25$OFFSET);
-    }
-
-    /** Sets {@code d25} of element {@code index} in place. */
-    public static void setD25At(NativeArray<Big> array, int index, double value) {
-        array.segment().set(d25$ELEM, array.offsetOf(index) + d25$OFFSET, value);
-    }
-
-    /** {@code int64_t l26} of element {@code index}, read in place (the struct is not copied). */
-    public static long l26At(NativeArray<Big> array, int index) {
-        return array.segment().get(l26$ELEM, array.offsetOf(index) + l26$OFFSET);
-    }
-
-    /** Sets {@code l26} of element {@code index} in place. */
-    public static void setL26At(NativeArray<Big> array, int index, long value) {
-        array.segment().set(l26$ELEM, array.offsetOf(index) + l26$OFFSET, value);
-    }
-
-    /** {@code float f27} of element {@code index}, read in place (the struct is not copied). */
-    public static float f27At(NativeArray<Big> array, int index) {
-        return array.segment().get(f27$ELEM, array.offsetOf(index) + f27$OFFSET);
-    }
-
-    /** Sets {@code f27} of element {@code index} in place. */
-    public static void setF27At(NativeArray<Big> array, int index, float value) {
-        array.segment().set(f27$ELEM, array.offsetOf(index) + f27$OFFSET, value);
-    }
-
-    /** {@code Color c31} of element {@code index}, read in place (the struct is not copied). */
-    public static Color c31At(NativeArray<Big> array, int index) {
-        return Color.ofOrNull(array.segment().get(c31$ELEM, array.offsetOf(index) + c31$OFFSET));
-    }
-
-    /** Sets {@code c31} of element {@code index} in place. */
-    public static void setC31At(NativeArray<Big> array, int index, Color value) {
-        array.segment().set(c31$ELEM, array.offsetOf(index) + c31$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
-    }
-
-    /** {@code int i32} of element {@code index}, read in place (the struct is not copied). */
-    public static int i32At(NativeArray<Big> array, int index) {
-        return array.segment().get(i32$ELEM, array.offsetOf(index) + i32$OFFSET);
-    }
-
-    /** Sets {@code i32} of element {@code index} in place. */
-    public static void setI32At(NativeArray<Big> array, int index, int value) {
-        array.segment().set(i32$ELEM, array.offsetOf(index) + i32$OFFSET, value);
-    }
-
-    /** {@code double d33} of element {@code index}, read in place (the struct is not copied). */
-    public static double d33At(NativeArray<Big> array, int index) {
-        return array.segment().get(d33$ELEM, array.offsetOf(index) + d33$OFFSET);
-    }
-
-    /** Sets {@code d33} of element {@code index} in place. */
-    public static void setD33At(NativeArray<Big> array, int index, double value) {
-        array.segment().set(d33$ELEM, array.offsetOf(index) + d33$OFFSET, value);
-    }
-
-    /** {@code int64_t l34} of element {@code index}, read in place (the struct is not copied). */
-    public static long l34At(NativeArray<Big> array, int index) {
-        return array.segment().get(l34$ELEM, array.offsetOf(index) + l34$OFFSET);
-    }
-
-    /** Sets {@code l34} of element {@code index} in place. */
-    public static void setL34At(NativeArray<Big> array, int index, long value) {
-        array.segment().set(l34$ELEM, array.offsetOf(index) + l34$OFFSET, value);
-    }
-
-    /** {@code float f35} of element {@code index}, read in place (the struct is not copied). */
-    public static float f35At(NativeArray<Big> array, int index) {
-        return array.segment().get(f35$ELEM, array.offsetOf(index) + f35$OFFSET);
-    }
-
-    /** Sets {@code f35} of element {@code index} in place. */
-    public static void setF35At(NativeArray<Big> array, int index, float value) {
-        array.segment().set(f35$ELEM, array.offsetOf(index) + f35$OFFSET, value);
-    }
-
-    /** {@code Color c39} of element {@code index}, read in place (the struct is not copied). */
-    public static Color c39At(NativeArray<Big> array, int index) {
-        return Color.ofOrNull(array.segment().get(c39$ELEM, array.offsetOf(index) + c39$OFFSET));
-    }
-
-    /** Sets {@code c39} of element {@code index} in place. */
-    public static void setC39At(NativeArray<Big> array, int index, Color value) {
-        array.segment().set(c39$ELEM, array.offsetOf(index) + c39$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
     }
 
     /**
@@ -1300,13 +1383,13 @@ public final class Big implements NativeRecord {
             return this;
         }
 
-        /** {@code Point p4} */
+        /** {@code Point p4} ({@code null}: every field zero) */
         public Builder p4(Point p4) {
             this.p4 = p4;
             return this;
         }
 
-        /** {@code int a5[3]} (at most 3 elements) */
+        /** {@code int a5[3]} (at most 3 elements: the rest are zero) */
         public Builder a5(List<Integer> a5) {
             this.a5 = a5;
             return this;
@@ -1356,13 +1439,13 @@ public final class Big implements NativeRecord {
             return this;
         }
 
-        /** {@code Point p12} */
+        /** {@code Point p12} ({@code null}: every field zero) */
         public Builder p12(Point p12) {
             this.p12 = p12;
             return this;
         }
 
-        /** {@code int a13[3]} (at most 3 elements) */
+        /** {@code int a13[3]} (at most 3 elements: the rest are zero) */
         public Builder a13(List<Integer> a13) {
             this.a13 = a13;
             return this;
@@ -1412,13 +1495,13 @@ public final class Big implements NativeRecord {
             return this;
         }
 
-        /** {@code Point p20} */
+        /** {@code Point p20} ({@code null}: every field zero) */
         public Builder p20(Point p20) {
             this.p20 = p20;
             return this;
         }
 
-        /** {@code int a21[3]} (at most 3 elements) */
+        /** {@code int a21[3]} (at most 3 elements: the rest are zero) */
         public Builder a21(List<Integer> a21) {
             this.a21 = a21;
             return this;
@@ -1468,13 +1551,13 @@ public final class Big implements NativeRecord {
             return this;
         }
 
-        /** {@code Point p28} */
+        /** {@code Point p28} ({@code null}: every field zero) */
         public Builder p28(Point p28) {
             this.p28 = p28;
             return this;
         }
 
-        /** {@code int a29[3]} (at most 3 elements) */
+        /** {@code int a29[3]} (at most 3 elements: the rest are zero) */
         public Builder a29(List<Integer> a29) {
             this.a29 = a29;
             return this;
@@ -1524,13 +1607,13 @@ public final class Big implements NativeRecord {
             return this;
         }
 
-        /** {@code Point p36} */
+        /** {@code Point p36} ({@code null}: every field zero) */
         public Builder p36(Point p36) {
             this.p36 = p36;
             return this;
         }
 
-        /** {@code int a37[3]} (at most 3 elements) */
+        /** {@code int a37[3]} (at most 3 elements: the rest are zero) */
         public Builder a37(List<Integer> a37) {
             this.a37 = a37;
             return this;

@@ -17,7 +17,8 @@ record Model(String safePrefix, List<Header> headers, List<Struct> structs, List
     /** A bridged header: its Java class (functions and constants) and the types it defines (a class each). */
     record Header(String file, String javaClass, List<String> types, List<String> functions, Map<String, Long> constants) {}
 
-    record Struct(String name, List<Field> fields) {}
+    /** A struct; cond: the preprocessor condition it is declared under (null: none), as for functions. */
+    record Struct(String name, List<Field> fields, String cond) {}
 
     /** A struct or class C sees only through pointers; reason: why (virtual functions, bit-fields, ...). */
     record Opaque(String name, String reason) {}
@@ -66,7 +67,7 @@ record Model(String safePrefix, List<Header> headers, List<Struct> structs, List
                     return new Header((String) x.get("file"), (String) x.get("javaClass"), strings(x.get("types")),
                             strings(x.get("functions")), longs(x.get("constants")));
                 }).toList(),
-                list(m.get("structs")).stream().map(s -> new Struct((String) obj(s).get("name"), fields(obj(s).get("fields")))).toList(),
+                list(m.get("structs")).stream().map(s -> new Struct((String) obj(s).get("name"), fields(obj(s).get("fields")), (String) obj(s).get("if"))).toList(),
                 list(m.getOrDefault("opaques", List.of())).stream()
                         .map(o -> new Opaque((String) obj(o).get("name"), (String) obj(o).get("reason"))).toList(),
                 list(m.get("enums")).stream().map(e -> {

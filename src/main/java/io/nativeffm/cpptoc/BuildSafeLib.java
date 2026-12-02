@@ -113,14 +113,20 @@ public final class BuildSafeLib {
                 "-Wl,-rpath-link," + String.join(":", linkDirs.stream().map(d -> d.toAbsolutePath().toString()).toList()),
                 "-o", lib.toAbsolutePath().toString(), source.toAbsolutePath().toString(),
                 "-L" + providerLibDir.toAbsolutePath(), "-l:" + providerFile.getFileName()));
-        if (layouts != null) probeLayouts(cxx, includes, cxxOptions, layouts, out, inputs, force, info, warn);
         Path stamp = out.resolve(lib.getFileName() + ".command");
         // the command, and which compiler it really runs (another c++ first on the PATH is another compiler)
         String command = String.join(" ", cmd) + "\n# compiler: " + resolve(cxx);
         if (!force && upToDate(lib, inputs) && Files.isRegularFile(stamp) && Files.readString(stamp).equals(command)) {
             info.accept("BuildSafeLib: " + lib + " is up to date");
-            return;
+        } else {
+            compile(cxx, cmd, command, includes, source, lib, stamp, out, info);
         }
+        // after the safe wrapper: a header that does not compile stops the build there, with the reason, once
+        if (layouts != null) probeLayouts(cxx, includes, cxxOptions, layouts, out, inputs, force, info, warn);
+    }
+
+    private static void compile(String cxx, List<String> cmd, String command, List<Path> includes, Path source, Path lib,
+                                Path stamp, Path out, Consumer<String> info) throws IOException, InterruptedException {
         Files.createDirectories(out);
         Files.deleteIfExists(stamp);
         info.accept("BuildSafeLib: " + String.join(" ", cmd));
@@ -131,13 +137,125 @@ public final class BuildSafeLib {
             throw new Fail("cannot run the C++ compiler '" + cxx + "' (" + e.getMessage() + "): install one, or choose another"
                     + " (--cxx; in Maven -Dnative-to-ffm.compiler=...)");
         }
-        try (BufferedReader output = p.inputReader()) {
-            output.lines().forEach(info);
+        List<String> output = new ArrayList<>();
+        try (BufferedReader r = p.inputReader()) {
+            r.lines().forEach(l -> {
+                info.accept(l);
+                output.add(l);
+            });
         }
         int exit = p.waitFor();
-        if (exit != 0) throw new Fail("the C++ compiler failed (exit code " + exit + ")");
+        if (exit != 0) throw new Fail(compileFailure(output, includes, source, exit));
         Files.writeString(stamp, command);
         info.accept("BuildSafeLib: built " + lib);
+    }
+
+    private static final java.util.regex.Pattern ERROR =
+            java.util.regex.Pattern.compile("^(.+?):(\\d+):(?:\\d+:)? (?:fatal )?error: (.*)$");
+
+    /**
+     * Why the safe wrapper does not compile, from the compiler's output, in this order: the machine (no disk space,
+     * no permission, no memory, a compiler that crashed), a missing header, an error in a provider header (one under
+     * the include folders: the header is wrong for this compiler and these options), a function the provider's
+     * library does not export, and only then an error in the generated source, the generator's.
+     */
+    static String compileFailure(List<String> output, List<Path> includes, Path source, int exit) {
+        String machine = machine(output);
+        if (machine != null) return machine;
+        long errors = output.stream().filter(l -> ERROR.matcher(l).matches()).count();
+        String more = errors > 1 ? " (and " + (errors - 1) + " more error" + (errors > 2 ? "s" : "") + ", above)" : "";
+        java.util.regex.Matcher first = output.stream().map(ERROR::matcher).filter(java.util.regex.Matcher::matches)
+                .findFirst().orElse(null);
+        if (first != null && first.group(3).endsWith("No such file or directory")) {
+            return "a header is missing: " + Path.of(first.group(1)).getFileName() + ":" + first.group(2) + ": "
+                    + first.group(3) + ". Give the folder that has it in providerIncludeDirs (with the provider's"
+                    + " include folder), then build again";
+        }
+        String header = firstError(output, includes);
+        if (header != null) {
+            return "the provider's header does not compile: " + header + more + ". The error is in the provider's"
+                    + " header, not in generated code: fix the header (or give what it needs: the include folders of"
+                    + " the headers it includes, providerIncludeDirs; its defines, providerDefines; compiler options,"
+                    + " safeWrapperCompilerOptions), then build again";
+        }
+        for (String l : output) {
+            int at = l.indexOf("undefined reference to `");
+            if (at < 0) continue;
+            String symbol = l.substring(at + "undefined reference to `".length()).replaceAll("'.*$", "");
+            return "the safe wrapper does not link: undefined reference to " + symbol + ". The provider's header"
+                    + " declares it, and its library does not export it: a header and a library of different versions"
+                    + " (use the headers that came with the library), or a library it needs that is missing or older"
+                    + " (see the build's warnings about the provider's libraries). The linker's messages are above";
+        }
+        if (first == null) return "the C++ compiler failed (exit code " + exit + "): its messages are above";
+        return "the generated safe wrapper " + source.getFileName() + " does not compile: "
+                + Path.of(first.group(1)).getFileName() + ":" + first.group(2) + ": " + first.group(3) + more + ". This"
+                + " is a bug of the generator: please report it, with this build log and the provider's headers";
+    }
+
+    /** A failure of the machine the compiler runs on, not of the code it compiles (null if none). */
+    static String machine(List<String> output) {
+        for (String l : output) {
+            String why = l.strip();
+            String file = writtenFile(why);
+            String folder = file == null ? null : Path.of(file).getParent() == null ? "/" : Path.of(file).getParent().toString();
+            String tmp = System.getenv().getOrDefault("TMPDIR", "/tmp").replaceAll("(?<=.)/+$", "");
+            String moveTmp = "TMPDIR=/path/with/space mvn ...";
+            String reason = why.contains("No space left on device") ? "No space left on device"
+                    : why.contains("Disk quota exceeded") ? "Disk quota exceeded"
+                    : why.contains("Read-only file system") ? "Read-only file system" : "Permission denied";
+            if (why.contains("No space left on device") || why.contains("Disk quota exceeded")) {
+                if (file == null) {
+                    return "the C++ compiler ran out of disk space (" + why + "). This is the machine, not the code:"
+                            + " free space in the build's folder and in " + tmp + " (the compiler's temporary files;"
+                            + " " + moveTmp + " moves them), then build again";
+                }
+                return "the C++ compiler ran out of disk space: it could not write " + file + " (" + reason + ")."
+                        + " This is the machine, not the code: free space in " + folder + (folder.equals(tmp)
+                        ? ", or give the compiler a temporary folder that has space (" + moveTmp + ")" : "")
+                        + ", then build again";
+            }
+            if ((why.contains("Permission denied") || why.contains("Read-only file system"))
+                    && (why.contains("error") || why.contains("cannot"))) {
+                return "the C++ compiler cannot write " + (file != null ? file + " (" + reason + ")" : "(" + why + ")")
+                        + ". This is the machine, not the code: make " + (folder != null ? folder : "the build's folder"
+                        + " and " + tmp) + " writable" + (folder != null && folder.equals(tmp) ? ", or give the compiler"
+                        + " another temporary folder (" + moveTmp + ")" : "") + ", then build again";
+            }
+            if (why.contains("virtual memory exhausted") || why.contains("out of memory")
+                    || why.contains("Cannot allocate memory") || why.contains("Killed signal terminated program")) {
+                return "the C++ compiler ran out of memory (" + why + "). This is the machine, not the code: close other"
+                        + " programs, or build on a machine with more memory, then build again";
+            }
+            if (why.contains("internal compiler error")) {
+                return "the C++ compiler crashed (" + why + "). This is the compiler, not the code it was given: build"
+                        + " again, and if it crashes again, use another version of it (-Dnative-to-ffm.compiler=...)";
+            }
+        }
+        return null;
+    }
+
+    /** The file a compiler message says it could not write ("error writing to /tmp/cc1.s: ..."), if it names one. */
+    private static String writtenFile(String message) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?:error writing to|cannot open output file|cannot create|can't create|cannot open)"
+                        + " [`'\"]?(/[^\\s:'`\"]+)").matcher(message);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** The compiler's first error, as "file.hpp:99: message", if it is in a file under the include folders. */
+    static String firstError(List<String> output, List<Path> includes) {
+        for (String l : output) {
+            java.util.regex.Matcher m = ERROR.matcher(l);
+            if (!m.matches()) continue;
+            Path f = Path.of(m.group(1)).toAbsolutePath().normalize();
+            for (Path d : includes) {
+                Path dir = d.toAbsolutePath().normalize();
+                if (f.startsWith(dir)) return dir.relativize(f) + ":" + m.group(2) + ": " + m.group(3);
+            }
+            return null;                                            // the first error is not in a provider header
+        }
+        return null;
     }
 
     /** Where {@code --layouts <dir>/wire_layouts.cpp} writes the layouts: &lt;out&gt;/wire_layouts.txt. */

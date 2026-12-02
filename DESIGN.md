@@ -112,10 +112,14 @@ generated files. (The expected Java is from Linux x86-64.)
 | multi-header-all / -two | `src/test/samples/multi-header` | eight headers, subfolders, `--exclude` (an internal header), only the headers needed |
 | matlab | `src/test/samples/matlab` | MATLAB Coder style: `rtwtypes.h` typedefs, namespaces, `double y[3]`, `coder::array` |
 | cpp-features | `src/test/cases/cpp-features` | the C++ that real headers contain: classes, `enum class`, `constexpr`, overloads, macros |
+| definition-guards | `src/test/cases/definition-guards` | a guard per definition (`#ifndef typedef_X` + `#define`, `#if !defined`), a guarded function, an `#ifdef` that leaves a struct out |
 | include-guards, c-enums, array-params, many-fields | `src/test/cases/*` | guards, every C enum form, array sizes, 40 fields (chunked code) |
+| array-params-exact | `src/test/cases/array-params-exact` | only the parameters `--array-params` names are arrays (`function.param`, `*.param`, a unique bare `param`); `errors.txt`: every entry that must stop the build |
 | exceptions | `src/test/cases/exceptions` | `--exceptions` and `--exception-headers`: the mapping in `_safe.cpp` |
 | layouts | `src/test/cases/layouts` | packed (three spellings), `alignas` on a struct and on a member, `#pragma pack`, bit-fields (opaque); the alignment raised in `LAYOUT` |
 | layout-mismatch | `src/test/cases/layout-mismatch` | a define the probe's compiler gets and jextract does not (`PROBE_FLAGS`): RecordGen's error |
+| network | `src/test/cases/network` | `#pragma pack` from included headers, attribute macros from another header (before and after the body, on a typedef, on a field, a macro of macros), the UDPChannel types; `wchar_t`, `char16_t`, `char32_t`; `long double`, `__int128` (opaque, a skipped function) |
+| values | `src/test/cases/values` | setters and builders that give C's zeros for what they are not given: lists of lists, of strings, of structs, of enums; a struct field, enums with and without a 0 constant, pointers |
 | missing-header, unknown-option | | the error messages |
 
 `golden.sh` checks what the safe wrapper's code looks like; `exceptions.sh` checks what it does. It compiles
@@ -136,8 +140,11 @@ must load from the jar, in their order, and a failed load must give the same err
 its own safe wrapper), two versions of one vendor in two class loaders (the second fails with the reason), one
 jar in two class loaders (both work), a provider with packed and aligned structs, an enum it extends, a define
 in `providerDefines` and a 64 KB struct argument, the same define in `safeWrapperCompilerOptions` (the build must
-stop), and a provider shipped as `libgamma.so.1` only, with its own libstdc++ (not bundled), regenerated with
-`force` and a hand-written file in the generated folder (kept).
+stop), the network headers (each packed struct into C++ and back), values built in Java against C's (`values`),
+the banana provider's `fruit_store_types.hpp` into C++ functions and back (`fruit`), its first version, which no
+compiler accepts (`broken`: the goal's message), a provider library named `libnet.so` like the JDK's (`zeta`: the
+warning and the loader's reason), and a provider shipped as `libgamma.so.1` only, with its own
+libstdc++ (not bundled), regenerated with `force` and a hand-written file in the generated folder (kept).
 
 The four are scripts, not part of `mvn install`: they need jextract and a C compiler. Run `golden.sh` for every
 change in `src/main`, the others when their part changed (`.claude/skills/native-to-ffm-generator/references/
@@ -216,7 +223,7 @@ under: jextract leaves out what that condition excludes on its platform.
    the model: `Camera&` → `Camera`, `Camera*` → `Camera` + an overload with `Ref<Camera>`, an array → `NativeArray`,
    `const char*` → `String`, `int*` → `Ref<Integer>`. The methods are grouped into one class per `javaClass`.
 5. Output:
-   - **RecordWriter**: a value class per struct: getters `getX()`, a builder, reading and writing native memory.
+   - **RecordWriter**: a value class per struct: getters `getX()` and setters `setX(v)`, a builder, reading and writing native memory.
      Its `CHUNK` constant splits the per-field code of big structs.
    - **EnumWriter**: a Java enum per C enum.
    - **HandleWriter**: a handle class per opaque type (the model's `opaques`): a typed address, so the API takes
@@ -381,6 +388,118 @@ an invalid pointer field read without a crash, the provider's own pointer kept b
 caller's arena, read and write through), golden `cpp-features` (handles for every opaque class, `Callback` and
 `NastyApi.WithCallbackCb`, `Node.next` a `Pointer<Node>`); banana-app (its `Banana.origin`, kept by the library:
 `FruitStore.keep`).
+
+### Changed by the header review (an air-gapped provider's headers, the banana provider's new types)
+
+A real provider's headers, and the banana provider's new `fruit_store_types.hpp` (Pizza, SALogger, SysTrack,
+SysTrAdd, UDPChannel), found these; each is fixed, with a test:
+
+* **`#pragma pack` from an included header.** A `pack_begin.h` / `pack_end.h` pair (only the pragma, no guard)
+  was dropped as "not needed" when its includer was converted, so the C view laid the structs out unpacked: the
+  layout check stopped the build (`the C views lay out 8 structs differently`). A header with a pack pragma is now
+  needed by its includer, and its C view is unguarded, so including it twice works as in C++.
+* **Attribute macros from another header.** `#define PACKED __attribute__((packed))`, `ALIGN(n)` and macros of
+  macros (`PACKED ALIGN(4)`) were unknown where a struct used them, so the struct head was misread. CppToC now
+  collects such macros from every header the roots include, before parsing, and expands them where layouts are
+  read: before and after the body, on a typedef, on one field.
+* **Types C or Java do not have.** `wchar_t`, `char16_t`, `char32_t` fields need `<stddef.h>` / typedefs in the
+  C view (`<uchar.h>` triggers a libclang bug in jextract); a `long double` or `__int128` member makes the struct
+  opaque (a handle), and a function using `long double` is skipped with a warning that says why.
+* **A header no compiler accepts** (the banana header's first version declared four `SysTrack` members twice)
+  ended the build with `the C++ compiler failed (exit code 1)`, after a warning that the layout probe does not
+  compile and the errors printed twice. The safe wrapper is now built before the probe, and its failure names the
+  first error and whose it is: `the provider's header does not compile: fruit_store_types.hpp:99: redeclaration
+  of 'int SysTrack::a11' (and 3 more errors, above). The error is in the provider's header, not in generated
+  code: ...`; an error in the generated source says it is the generator's.
+* **Built values were not C's values.** What a builder was not given stayed `[]` or `null`: a list shorter than
+  its C array, a nested struct, an enum (`null` where C reads its 0 constant), a raw pointer (`null`, not
+  `MemorySegment.NULL`). C always has the whole array and a struct of zeros, so a value was not equal to itself
+  read back from C, and `X.builder().build().isEmpty()` was false. `build()` now gives each of them what C's zero
+  bytes read as: lists filled to their C size, structs of zeros, the enum for 0, `NULL`. Lists that
+  are too long are still rejected. Two fields whose C names map to one Java name (`data` and `Data`) still stop
+  the build: rename one in the header.
+* **Whose failure it is.** The first user build after that change ran on a machine whose `/tmp` was full, and the
+  goal called g++'s `error writing to /tmp/cc....s: No space left on device` "a bug of the generator"; jextract's
+  `Cannot save translation unit to: /tmp/jextract$....pch` was only `jextract failed (exit code 5)`. Both now say
+  first whether it is the machine (no space, no permission, no memory, a crashed compiler), then a missing header,
+  the provider's header, the provider's library (an undefined reference), and only then the generated code; each
+  machine failure says where and what to do (`TMPDIR=...` for the compiler, `JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=...`
+  for jextract's JVM). Tests: golden `messages` (every kind of compiler output, `CompileFailures`), `runtime.sh`
+  tmp (jextract with a missing temporary folder, and the user's full one).
+* **A guard per definition.** The provider's real header puts each struct under its own guard (`#ifndef
+  typedef_Pizza`, `#define typedef_Pizza`, the struct, `#endif`), as MATLAB Coder does (`typedef_X`,
+  `struct_tag_X`, `CREAL_T` in `rtwtypes.h`). CppToC kept every `#if` a definition is under, to repeat it around
+  what the safe wrapper and the layout probe say about the definition, so that a struct behind `#ifdef FEATURE` is
+  probed only when C++ has it. A guard is the opposite case: true where the header declares the struct, and false
+  after the `#include` that the wrapper and the probe come after, so Pizza was never probed and the build stopped
+  (`struct Pizza: not in fruitstore_layouts.txt`); a function under a guard would have been left out of the safe
+  wrapper. `#ifndef X` (or `#if !defined(X)`) directly followed by `#define X` is now a guard (`Cond.guard`): kept in
+  the C view, as in C++, and not repeated. An ordinary condition still is, and a struct it leaves out for these
+  defines is left out of Java (the model now has each struct's `if`) instead of becoming a handle; one only jextract
+  sees says so. Tests: golden `definition-guards` (MATLAB C style guards, `#if !defined`, a guarded function, an
+  `#ifdef` left out), `matlab` (its sample now has MATLAB's guards); `runtime.sh` fruit (every struct of the banana
+  types under its `typedef_` guard, through C++).
+* **Additional files where the provider looks.** The provider's library opens its configuration file by a
+  relative path, so it looks in the working directory, not in the extraction folder next to the libraries, where
+  the files were. `AdditionalFiles.copyTo(dir)` (and `copyTo(dir, IfExists, names...)`) copies them anywhere, and
+  the variable `<PROVIDER>_FILES_DIR` (`filesDirVariable`) has the loader copy them there before loading. Neither
+  loads the libraries first, so a provider that reads them in a static initializer finds them; each file is written
+  next to its target and moved over it (atomic: never half a file). Found with it: a provider with functions only
+  has no `.types` package, and module-info.java exported it anyway (javac: "package is empty or does not exist"):
+  only packages with classes are exported now. Tests: `runtime.sh` files (a provider reading `./settings.cfg` when
+  loaded and when called: not copied, `copyTo`, KEEP, REPLACE, some names, an unknown name, the variable, the
+  property, from the library-folder variable's folder), banana-app `ConfigFileTest`.
+* **A log to investigate from.** Why the user's `/tmp` was full could not be told from the console: nothing said
+  how much space the temporary folders had, or which compiler and jextract ran. Every run now writes
+  `target/native-to-ffm-build.log` (`BuildLog`, a tee of the goal's Maven log): the build machine (system, JDK,
+  the free space of each folder the compiler, jextract and the JVM write to, the tools and their versions), then
+  everything the goal logged, and the result; a failure's message names the file. Low space (under 100 MB) is a
+  warning at the start, and a `TMPDIR` that is not a folder too. What the generator itself put in `/tmp` is gone:
+  RecordGen's private compilation of jextract's output is next to that output now (and deleted when it fails, too),
+  and banana-app's crash test writes its JVM error file into `target/`. Tests: `samples.sh` (the log of each sample,
+  and of a failed build), `runtime.sh` tmp (a failed jextract's log, `TMPDIR` not a folder).
+* **A provider library named like a JDK library.** The network test's `libnet.so` met the JDK's `libnet.so`
+  (SONAME `libnet.so`, loaded by the JVM itself): the loader refused it, rightly, but said "another version of it:
+  two versions of these bindings in one JVM", which is not what happened. The build now warns when a bundled
+  library has the name of one in the JDK's `lib/`, and the loader names the JDK's library and what to do.
+
+Tests: golden `network` (pack pragmas from included headers, attribute macros in every position, the UDPChannel
+types, `wchar_t` and friends, `long double`) and `values` (lists of lists, strings, structs and enums; a struct,
+enums with and without a 0 constant, pointers); `runtime.sh`: net (each packed struct into C++ and back), values
+(built in Java = read from C), fruit (the banana header's types into C++ functions and back), broken (the first
+banana header: the goal's message), zeta (`libnet.so`), tmp, files; banana-native-bindings `HeaderTypesTest` (sizes, offsets and round trips of
+the new types against g++'s numbers).
+
+### Changed by the array review (which parameters are arrays; one element as an object)
+
+* **A pointer was an array because another function's was.** `providerArrayParameters` entries were matched by
+  parameter name in every function: `oranges=STORE_CAPACITY`, meant for `updateStore`, also made a `NativeArray`
+  of `addOrange(Orange* oranges)`, whose C++ writes one orange; the same for a typo, which matched nothing and
+  left the array as one element, silently. Both are memory errors in the provider (it reads 500 oranges where Java
+  wrote one, or Java checks no size). `ArrayParams` is now the one decision: an entry is `function.param`
+  (`ns::f.param` too), `*.param` (every function's, on purpose), or a bare `param` only while one function has it
+  (else the build stops and names the functions); an entry that matches nothing stops the build with the pointer
+  parameters there are, near names first; one that names a parameter that cannot be an array (by value, a
+  reference, `T**`, `void*`, `const char*`, a function pointer, a union, a type only declared) stops it with the
+  reason. Nothing else is an array: SafeWrapper's NULL checks and ModelWriter's `array` both ask `entry(param)`.
+  The build log lists what was taken (`arrays updateStore.oranges[STORE_CAPACITY], ...`). A struct that is an
+  array in one place and a handle in Java (its layout unreadable) is a warning: Java passes a `MemorySegment`.
+  Tests: golden `array-params-exact` (and `errors.txt`, 13 entries that must stop the build), `runtime.sh` arrays
+  (`ShopArrays`: the wrong entries stop the goal, the right ones give `updateStore` arrays and `addOrange` one
+  `Orange`, each checked in C++).
+* **One element as an object, not per-field statics.** A value class had, per field, `xAt(array, i)` and
+  `setXAt(array, i, v)` for zero-copy access to an array element: two static methods per field on a class about
+  one struct, and the only way to change one field of an element. The user wanted `orange.setId(5)`, with the
+  array doing the array's work. Value classes are now mutable Java objects: a setter per field (that keeps every
+  field a value C can take: lists of C's size, `ListSpec`/`FixedList`, where `set` works and `add` / `remove`
+  throw; strings checked; a `null` struct or enum is its zero), `empty()` instead of the shared `EMPTY` (a shared
+  mutable constant would be changed by one caller for all), `copy()` (deep, through native memory: one code path
+  for every kind of field), and `NativeArray.update(i, change)` (get, change, set). The builder stays and goes
+  through the setters. What it costs: `get(i)` copies a whole element to read one field (about 50 ns for an
+  orange), so a hot loop over one field uses plain FFM on `LAYOUT` (README "Arrays"); `equals` / `hashCode`
+  follow the fields, so an object used as a map key must not change. Tests: golden (every value class), `values`
+  in `runtime.sh` (setters, fixed sizes, `null`s, independent `empty()`s, `copy()`), `ShopArrays` (`update`), the
+  banana tests (`bananas.update(0, b -> b.setWeight(99.5))`, `pizzas.update(...)`).
 
 ### Next steps worth having (not done)
 

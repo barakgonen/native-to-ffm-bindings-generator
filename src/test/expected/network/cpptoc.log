@@ -1,0 +1,10 @@
+warning: builtin_types.hpp:5: struct Precise is opaque in C (a member is a long double, which Java has no type for): usable through pointers only
+warning: builtin_types.hpp:6: struct Huge is opaque in C (a member is a __int128, which Java has no type for): usable through pointers only
+CppToC: 6 headers bridged to Java, 0 more converted to C (used by them), 0 included but not needed -> <out>/network/c/include
+  bridged   builtin_types.hpp  -> BuiltinTypesApi: 3 structs, 3 functions (3 with C++ linkage)
+  bridged   messages.h         -> MessagesApi: 10 structs, 1 typedef, 3 functions
+  bridged   net_compiler.h     -> NetCompiler: 3 constant/macros
+  bridged   net_pack_begin.h   -> NetPackBegin: nothing to translate
+  bridged   net_pack_end.h     -> NetPackEnd: nothing to translate
+  bridged   udp.h              -> UdpApi: 2 structs, 2 functions
+  safe wrapper: 8 functions, 13 layout probes, includes [builtin_types.hpp, messages.h]; 5 with C linkage also declared in the C views (10 file(s) changed)

@@ -221,6 +221,15 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter
     private String libraryDirVariable;
 
+    /**
+     * The environment variable (or system property) that, when set at run time, names a folder to copy the
+     * {@code additionalFiles} into before the native libraries are loaded: for a provider library that opens them by
+     * a relative path, {@code .} (the working directory). Default: &lt;PROVIDERLIBRARY&gt;_FILES_DIR
+     * (FRUITSTORE_FILES_DIR for fruitstore). In code: {@code AdditionalFiles.copyTo(dir)}.
+     */
+    @Parameter
+    private String filesDirVariable;
+
     /** The Java API (a source folder of the project). */
     @Parameter(defaultValue = "${project.build.directory}/generated-sources/ffm-api")
     private File apiOutputDirectory;
@@ -313,10 +322,20 @@ public class GenerateMojo extends AbstractMojo {
      */
     private record Settings(List<Path> includeDirs, Path libraryDir, List<Path> searchDirs, String library,
                             Path libraryFile, List<Native> natives, String basePackage, String moduleName, String name,
-                            String wrapperLibrary, Path wrapperLibraryDir, String libraryDirVariable) {
+                            String wrapperLibrary, Path wrapperLibraryDir, String libraryDirVariable,
+                            String filesDirVariable) {
         List<String> libraryNames() {
             return natives.stream().map(Native::name).toList();
         }
+    }
+
+    /** Maven's log, kept for target/native-to-ffm-build.log. */
+    private BuildLog buildLog;
+
+    @Override
+    public Log getLog() {
+        if (buildLog == null) buildLog = new BuildLog(super.getLog());
+        return buildLog;
     }
 
     @Override
@@ -329,6 +348,30 @@ public class GenerateMojo extends AbstractMojo {
             throw new MojoFailureException("native-to-ffm-bindings-generator runs on Linux only, not on "
                     + System.getProperty("os.name"));
         }
+        // every run's log, with the build machine's details, in one file: what to look at (or send) when it fails
+        Path report = Path.of(project.getBuild().getDirectory(), "native-to-ffm-build.log");
+        String shown = project.getBasedir() == null ? report.toString()
+                : project.getBasedir().toPath().toAbsolutePath().relativize(report.toAbsolutePath()).toString();
+        BuildLog log = (BuildLog) getLog();
+        try {
+            logMachine();
+            run();
+            log.write(report, "[INFO] native-to-ffm: done");
+        } catch (MojoFailureException e) {
+            log.write(report, "[ERROR] native-to-ffm: FAILED: " + e.getMessage());
+            throw new MojoFailureException(e.getMessage() + seeLog(shown), e.getCause());
+        } catch (MojoExecutionException e) {
+            log.error("native-to-ffm: FAILED, unexpectedly", e.getCause() != null ? e.getCause() : e);
+            log.write(report, "[ERROR] native-to-ffm: FAILED: " + e.getMessage());
+            throw new MojoExecutionException(e.getMessage() + seeLog(shown), e.getCause());
+        }
+    }
+
+    private static String seeLog(String file) {
+        return " [the goal's log, with the build machine's details: " + file + "]";
+    }
+
+    private void run() throws MojoExecutionException, MojoFailureException {
         Path jextractOut = Path.of(path(jextractOutputDirectory)), apiOut = Path.of(path(apiOutputDirectory));
         try {
             Settings s = settings();
@@ -356,9 +399,135 @@ public class GenerateMojo extends AbstractMojo {
         project.addCompileSourceRoot(apiOut.toString());
     }
 
+    // ------------------------------------------------------------------------ the build machine, for the log
+
+    private static final long LOW_SPACE = 100L * 1024 * 1024;
+
+    /**
+     * Logs what a failure on another machine needs to be understood: the system, the JDK, and the free space where
+     * the compiler, jextract and this JVM write temporary files, and where the build writes (a warning when low).
+     */
+    private void logMachine() {
+        Log log = getLog();
+        log.info("build machine: " + System.getProperty("os.name") + " " + System.getProperty("os.version") + " "
+                + System.getProperty("os.arch") + ", JDK " + System.getProperty("java.version") + " ("
+                + System.getProperty("java.home") + "), " + Runtime.getRuntime().availableProcessors() + " CPUs, "
+                + human(Runtime.getRuntime().maxMemory()) + " heap");
+        String tmpdir = System.getenv("TMPDIR");
+        String compilerTmp = tmpdir != null && !tmpdir.isBlank() && Files.isDirectory(Path.of(tmpdir)) ? tmpdir : "/tmp";
+        if (tmpdir != null && !tmpdir.isBlank() && !Files.isDirectory(Path.of(tmpdir))) {
+            log.warn("TMPDIR=" + tmpdir + " is not a folder: the C++ compiler writes its temporary files to /tmp instead");
+        }
+        String jextractTmp = javaTmpdir(System.getenv("JDK_JAVA_OPTIONS"), javaTmpdir(System.getenv("JAVA_TOOL_OPTIONS"), "/tmp"));
+        Map<String, List<String>> uses = new LinkedHashMap<>();
+        uses.computeIfAbsent(compilerTmp, k -> new ArrayList<>()).add("the C++ compiler's temporary files"
+                + (compilerTmp.equals(tmpdir) ? " (from TMPDIR)" : ""));
+        uses.computeIfAbsent(jextractTmp, k -> new ArrayList<>()).add("jextract's temporary files");
+        uses.computeIfAbsent(System.getProperty("java.io.tmpdir"), k -> new ArrayList<>())
+                .add("this JVM's java.io.tmpdir");
+        uses.computeIfAbsent(project.getBuild().getDirectory(), k -> new ArrayList<>()).add("the build's output");
+        List<String> parts = new ArrayList<>();
+        for (Map.Entry<String, List<String>> u : uses.entrySet()) {
+            Path dir = Path.of(u.getKey());
+            Long free = usableSpace(dir);
+            parts.add(u.getKey() + ": " + (free == null ? "unknown" : human(free)) + " free, for " + String.join(", ", u.getValue()));
+            if (free != null && free < LOW_SPACE) {
+                log.warn("only " + human(free) + " free in " + dir + " (" + String.join(", ", u.getValue()) + "): the"
+                        + " build may fail with \"No space left on device\". Free space there, or move the temporary"
+                        + " files: TMPDIR=/path/with/space JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/path/with/space mvn ...");
+            }
+        }
+        log.info("free space: " + String.join("; ", parts));
+    }
+
+    /** The java.io.tmpdir a JVM started with these options gets ({@code otherwise} if they do not set it). */
+    static String javaTmpdir(String options, String otherwise) {
+        if (options == null) return otherwise;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("-Djava\\.io\\.tmpdir=(\\S+)").matcher(options);
+        String found = otherwise;
+        while (m.find()) found = m.group(1);
+        return found;
+    }
+
+    /** The free space of the file system of dir, or of its closest existing parent; null if unknown. */
+    private static Long usableSpace(Path dir) {
+        for (Path d = dir.toAbsolutePath(); d != null; d = d.getParent()) {
+            try {
+                if (Files.exists(d)) return Files.getFileStore(d).getUsableSpace();
+            } catch (IOException | RuntimeException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    static String human(long bytes) {
+        String[] units = {"bytes", "KB", "MB", "GB", "TB"};
+        double v = bytes;
+        int u = 0;
+        while (v >= 1024 && u < units.length - 1) {
+            v /= 1024;
+            u++;
+        }
+        return u == 0 ? bytes + " bytes" : (v < 10 ? String.format(Locale.ROOT, "%.1f", v) : String.valueOf(Math.round(v))) + " " + units[u];
+    }
+
+    /** The tools a generation runs, and their versions. */
+    private void logTools() {
+        String cxx = compiler() != null ? compiler() : "c++";
+        getLog().info("tools: C++ compiler " + onPath(cxx) + " (" + version(cxx, "--version") + "), jextract "
+                + onPath(jextractExecutable) + " (" + version(jextractExecutable, "--version") + ")");
+    }
+
+    /** The real file a command runs (another c++ first on the PATH is another compiler), or the command itself. */
+    private static String onPath(String command) {
+        try {
+            Path found = null;
+            if (command.contains("/")) {
+                found = Path.of(command);
+            } else {
+                for (String d : System.getenv().getOrDefault("PATH", "").split(File.pathSeparator)) {
+                    if (!d.isBlank() && Files.isExecutable(Path.of(d, command))) {
+                        found = Path.of(d, command);
+                        break;
+                    }
+                }
+            }
+            return found != null && Files.exists(found) ? found.toRealPath().toString() : command + ", not found";
+        } catch (IOException | RuntimeException e) {
+            return command;
+        }
+    }
+
+    /** The first line of what {@code command option} prints, or why there is none. */
+    private static String version(String command, String option) {
+        try {
+            Process p = new ProcessBuilder(command, option).redirectErrorStream(true).start();
+            p.getOutputStream().close();
+            java.util.concurrent.CompletableFuture<String> out = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try {
+                    return new String(p.getInputStream().readAllBytes());
+                } catch (IOException e) {
+                    return "";
+                }
+            });
+            if (!p.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                return "version unknown: " + option + " did not answer in 30 s";
+            }
+            String first = out.get(5, java.util.concurrent.TimeUnit.SECONDS).lines()
+                    .filter(l -> !l.isBlank() && !l.startsWith("Picked up ")).findFirst().orElse("");
+            return p.exitValue() == 0 && !first.isEmpty() ? first.strip() : "version unknown: " + option + " failed";
+        } catch (IOException | InterruptedException | java.util.concurrent.ExecutionException
+                 | java.util.concurrent.TimeoutException | RuntimeException e) {
+            return "version unknown: " + e.getMessage();
+        }
+    }
+
     /** The five steps: CppToC, BuildSafeLib, bundling, jextract, RecordGen. */
     private void generate(Settings s, Map<String, Path> files, Path apiOut, Path jextractOut) throws Exception {
         Log log = getLog();
+        logTools();
         String ffmPackage = s.basePackage() + ".ffi";
         String includes = String.join(",", s.includeDirs().stream().map(Path::toString).toList());
 
@@ -414,6 +583,7 @@ public class GenerateMojo extends AbstractMojo {
                 "--out", apiOut.toString(),
                 "--libraries=" + String.join(",", s.libraryNames()),
                 "--library-dir-variable=" + s.libraryDirVariable(),
+                "--files-dir-variable=" + s.filesDirVariable(),
                 bundleNativeLibraries ? null : "--library-paths=" + String.join(",",
                         s.natives().stream().map(n -> n.file().toString()).toList()),
                 "--files=" + String.join(",", files.keySet()),
@@ -547,6 +717,7 @@ public class GenerateMojo extends AbstractMojo {
         String module = !generateModuleInfo ? null : blank(moduleName) ? base : moduleName.strip();
         String name = blank(safeWrapperName) ? library.replaceAll("[^A-Za-z0-9_]", "_") : safeWrapperName.strip();
         String variable = blank(libraryDirVariable) ? RecordGen.defaultLibraryDirVariable(library) : libraryDirVariable.strip();
+        String filesVariable = blank(filesDirVariable) ? RecordGen.defaultFilesDirVariable(library) : filesDirVariable.strip();
 
         Log log = getLog();
         log.info("provider headers: " + includeDirs.stream().map(Path::toString).toList()
@@ -557,15 +728,18 @@ public class GenerateMojo extends AbstractMojo {
         log.info("native libraries, in load order: " + String.join(", ", natives.stream().map(Native::name).toList())
                 + (order.system().isEmpty() ? "" : "; from the system: " + String.join(", ", order.system().keySet())));
         for (String w : order.warnings()) log.warn(w);
+        for (String w : jdkNameClashes(natives, Path.of(System.getProperty("java.home"), "lib"))) log.warn(w);
         log.info("Java API: " + base + ".api, .types, .runtime" + (blank(basePackage) ? " (basePackage default)" : "")
                 + (module != null ? ", module " + module : ", no module-info.java")
                 + (bundleNativeLibraries ? "; the libraries in the jar" : "; the libraries loaded from their folders")
                 + (autoLoadNativeLibraries ? ", loaded on the first call" : ", loaded by NativeLibraries.load()")
-                + ", " + variable + " to load them from another folder");
+                + ", " + variable + " to load them from another folder"
+                + (additionalFiles.stream().anyMatch(e -> !blank(e)) ? "; " + filesVariable + " to copy the additional"
+                + " files to a folder before (AdditionalFiles.copyTo in code)" : ""));
         log.info("safe wrapper: " + path(safeWrapperDirectory) + " (" + name + "_safe.h, " + name + "_safe.cpp), "
                 + wrapperLibraryDir.resolve(fileName(wrapperLibrary)));
         return new Settings(includeDirs, libraryDir, List.copyOf(searchDirs), library, libraryFile, List.copyOf(natives),
-                base, module, name, wrapperLibrary, wrapperLibraryDir, variable);
+                base, module, name, wrapperLibrary, wrapperLibraryDir, variable, filesVariable);
     }
 
     /** The provider library in dir: the lib*.so file no other library there needs (other than the runtime libraries). */
@@ -602,6 +776,24 @@ public class GenerateMojo extends AbstractMojo {
     }
 
     /** com.example + devreg -> com.example.devreg, each part made a Java identifier (a-z, 0-9, _). */
+    /**
+     * The bundled libraries named like one of the JDK's (libnet.so, libzip.so, ...): the JVM loads most of those
+     * itself, and the dynamic linker then gives the JDK's to every library that needs one of that name.
+     */
+    static List<String> jdkNameClashes(List<Native> natives, Path jdkLib) {
+        List<String> warnings = new ArrayList<>();
+        for (Native n : natives) {
+            Path jdk = jdkLib.resolve(n.name());
+            if (Files.isRegularFile(jdk)) {
+                warnings.add(n.name() + " has the name of a library of the JDK (" + jdk + "). When the JVM has"
+                        + " loaded its own (it loads most of them by itself), the libraries that need " + n.name()
+                        + " would get the JDK's, and the bindings refuse to load. Ask the provider for the library"
+                        + " under another name (its file name and its SONAME)");
+            }
+        }
+        return warnings;
+    }
+
     static String defaultPackage(String groupId, String library) {
         List<String> parts = new ArrayList<>();
         for (String part : (groupId + "." + library).split("\\.")) {
@@ -741,8 +933,11 @@ public class GenerateMojo extends AbstractMojo {
             throw new MojoFailureException("cannot run jextract '" + jextractExecutable + "' (" + e.getMessage() + "): put its"
                     + " bin folder on the PATH, or pass -Djextract.executable=/opt/jextract-25/bin/jextract");
         }
+        List<String> output = new ArrayList<>();
         try (BufferedReader out = p.inputReader()) {
             out.lines().forEach(line -> {
+                output.add(line);
+                if (line.startsWith("Picked up ")) return;   // the JVM's JAVA_TOOL_OPTIONS echo: noise (and proxy settings)
                 // jextract's warnings ("<file>:<line>:<col>: warning: Skipping ...") are the build's warnings
                 if (line.startsWith("WARNING") || line.contains(": warning:")) getLog().warn("jextract: " + line);
                 else if (line.contains(": error:")) getLog().error("jextract: " + line);
@@ -750,7 +945,36 @@ public class GenerateMojo extends AbstractMojo {
             });
         }
         int exit = p.waitFor();
-        if (exit != 0) throw new MojoFailureException("jextract failed (exit code " + exit + ")");
+        if (exit != 0) throw new MojoFailureException(jextractFailure(output, exit));
+    }
+
+    private static final java.util.regex.Pattern TEMP_FILE = java.util.regex.Pattern.compile("(/\\S*jextract\\$\\d+\\.pch)");
+
+    /**
+     * Why jextract failed: the machine (it could not write its temporary file, in its JVM's java.io.tmpdir, /tmp by
+     * default: full, missing or not writable; no space), or its own messages.
+     */
+    static String jextractFailure(List<String> output, int exit) {
+        String moveTmp = "JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/path/with/space mvn ...";
+        for (String line : output) {
+            java.util.regex.Matcher m = TEMP_FILE.matcher(line);
+            if (m.find()) {
+                Path file = Path.of(m.group(1));
+                String folder = file.getParent() == null ? "/" : file.getParent().toString();
+                String why = line.contains("NoSuchFileException") ? "does not exist"
+                        : line.contains("AccessDeniedException") ? "is not writable" : "is full or not writable";
+                return "jextract could not write its temporary file " + file + ": " + folder + " " + why + ". This is"
+                        + " the machine, not the code: " + (why.equals("does not exist") ? "create " + folder
+                        : why.equals("is not writable") ? "make " + folder + " writable" : "free space in " + folder)
+                        + ", or give jextract's JVM another temporary folder (" + moveTmp + "), then build again";
+            }
+            if (line.contains("No space left on device") || line.contains("Disk quota exceeded")) {
+                return "jextract ran out of disk space (" + line.strip() + "). This is the machine, not the code: free"
+                        + " space in the build's folder and in java.io.tmpdir (/tmp by default; " + moveTmp + " moves"
+                        + " it), then build again";
+            }
+        }
+        return "jextract failed (exit code " + exit + "): its messages are above";
     }
 
     /** A generated package is written from scratch: what the headers no longer have must not stay behind. */

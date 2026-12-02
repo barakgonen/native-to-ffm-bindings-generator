@@ -21,7 +21,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Camera()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Camera implements NativeRecord {
 
@@ -33,27 +37,28 @@ public final class Camera implements NativeRecord {
     private static final long weight$OFFSET = RecordSupport.offset(LAYOUT, "weight");
     private static final ValueLayout.OfDouble weight$ELEM = (ValueLayout.OfDouble) RecordSupport.element(LAYOUT, "weight", 0);
 
-    /**
-     * The empty Camera: every field zero, "" or {@code null}, as {@code new Camera()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Camera EMPTY = new Camera();
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Camera ZERO$ = new Camera();
 
-    private final int id;
-    private final double weight;
+    private int id;
+    private double weight;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Camera with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Camera() {
         this(ZEROS$, 0);
     }
 
+    /** A new Camera with every field zero, as {@code new Camera()}: for an argument a call does not use. */
+    public static Camera empty() {
+        return new Camera();
+    }
+
     private Camera(Builder b$) {
-        this.id = b$.id;
-        this.weight = b$.weight;
+        setId(b$.id);
+        setWeight(b$.weight);
     }
 
     /** {@code int id} */
@@ -61,14 +66,28 @@ public final class Camera implements NativeRecord {
         return id;
     }
 
+    /**
+     * Sets {@code int id}.
+     */
+    public void setId(int value) {
+        this.id = value;
+    }
+
     /** {@code double weight} */
     public double getWeight() {
         return weight;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code double weight}.
+     */
+    public void setWeight(double value) {
+        this.weight = value;
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -76,7 +95,17 @@ public final class Camera implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Camera copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.id = this.id;
@@ -135,26 +164,6 @@ public final class Camera implements NativeRecord {
      */
     public static NativeArray<Camera> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Camera::read$);
-    }
-
-    /** {@code int id} of element {@code index}, read in place (the struct is not copied). */
-    public static int idAt(NativeArray<Camera> array, int index) {
-        return array.segment().get(id$ELEM, array.offsetOf(index) + id$OFFSET);
-    }
-
-    /** Sets {@code id} of element {@code index} in place. */
-    public static void setIdAt(NativeArray<Camera> array, int index, int value) {
-        array.segment().set(id$ELEM, array.offsetOf(index) + id$OFFSET, value);
-    }
-
-    /** {@code double weight} of element {@code index}, read in place (the struct is not copied). */
-    public static double weightAt(NativeArray<Camera> array, int index) {
-        return array.segment().get(weight$ELEM, array.offsetOf(index) + weight$OFFSET);
-    }
-
-    /** Sets {@code weight} of element {@code index} in place. */
-    public static void setWeightAt(NativeArray<Camera> array, int index, double value) {
-        array.segment().set(weight$ELEM, array.offsetOf(index) + weight$OFFSET, value);
     }
 
     /**

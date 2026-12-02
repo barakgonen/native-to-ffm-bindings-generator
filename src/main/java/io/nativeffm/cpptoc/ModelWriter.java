@@ -45,7 +45,8 @@ final class ModelWriter {
         m.put("safePrefix", tr.prefix);
         m.put("headers", headers());
         m.put("structs", tr.structs.values().stream().filter(s -> s.u.needed && s.opaque == null && !s.isUnion)
-                .map(s -> (Object) map("name", s.cName, "fields", fields(s))).toList());
+                .map(s -> (Object) (s.conds.isEmpty() ? map("name", s.cName, "fields", fields(s))
+                        : map("name", s.cName, "if", String.join(" && ", s.conds), "fields", fields(s)))).toList());
         m.put("opaques", tr.structs.values().stream()                    // Java gets them as typed handles
                 .filter(s -> s.u.needed && s.opaque != null && !s.isUnion && s.cName != null)
                 .map(s -> (Object) map("name", s.cName, "reason", s.opaque)).toList());
@@ -235,7 +236,7 @@ final class ModelWriter {
 
     /**
      * The element count of an array parameter, -1 if unknown, null if it is not an array: declared T a[N] (N
-     * evaluated) or T a[], or listed in --array-params (a number or a #define; a reference is never an array).
+     * evaluated) or T a[], or named by --array-params (ArrayParams: a number or a #define; nothing else is an array).
      */
     private Long arraySize(Fn f, Param p, List<int[]> dims) {
         if (dims.size() > 1) return null;                         // T a[N][M]: a pointer to arrays
@@ -244,8 +245,9 @@ final class ModelWriter {
             Long v = expr.isEmpty() ? null : tr.evaluate(expr, Map.of());
             return v == null ? -1L : v;
         }
-        String given = tr.arraySizes.getOrDefault(f.name + "." + p.name, tr.arraySizes.get(p.name));
-        if (given == null || p.ref) return null;
+        ArrayParams.Entry entry = tr.arrays.entry(p);                 // only a parameter --array-params names
+        if (entry == null) return null;
+        String given = entry.size();
         if (given.isEmpty()) return -1L;
         if (given.matches("\\d+")) return Long.parseLong(given);
         Long v = defines.get(given);

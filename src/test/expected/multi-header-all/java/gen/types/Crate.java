@@ -24,7 +24,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Crate()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Crate implements NativeRecord {
 
@@ -41,35 +45,36 @@ public final class Crate implements NativeRecord {
     private static final long state$OFFSET = RecordSupport.offset(LAYOUT, "state");
     private static final ValueLayout.OfInt state$ELEM = (ValueLayout.OfInt) RecordSupport.element(LAYOUT, "state", 0);
 
-    /**
-     * The empty Crate: every field zero, "" or {@code null}, as {@code new Crate()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Crate EMPTY = new Crate();
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Crate ZERO$ = new Crate();
 
-    private final int id;
-    private final Camera sample;
-    private final int count;
-    private final double totalWeight;
-    private final CrateState state;
-    private final int state$value;
+    private int id;
+    private Camera sample;
+    private int count;
+    private double totalWeight;
+    private CrateState state;
+    private int state$value;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Crate with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Crate() {
         this(ZEROS$, 0);
     }
 
+    /** A new Crate with every field zero, as {@code new Crate()}: for an argument a call does not use. */
+    public static Crate empty() {
+        return new Crate();
+    }
+
     private Crate(Builder b$) {
-        this.id = b$.id;
-        this.sample = b$.sample;
-        this.count = b$.count;
-        this.totalWeight = b$.totalWeight;
-        this.state = b$.state;
+        setId(b$.id);
+        setSample(b$.sample);
+        setCount(b$.count);
+        setTotalWeight(b$.totalWeight);
         this.state$value = b$.state$value;
+        this.state = CrateState.ofOrNull(b$.state$value);
     }
 
     /** {@code int id} */
@@ -77,9 +82,24 @@ public final class Crate implements NativeRecord {
         return id;
     }
 
+    /**
+     * Sets {@code int id}.
+     */
+    public void setId(int value) {
+        this.id = value;
+    }
+
     /** {@code Camera sample} */
     public Camera getSample() {
         return sample;
+    }
+
+    /**
+     * Sets {@code Camera sample} ({@code null}: every field zero).
+     * The object itself is kept (later changes to it show here): {@code value.copy()} for a copy.
+     */
+    public void setSample(Camera value) {
+        this.sample = value != null ? value : new Camera();
     }
 
     /** {@code int count} */
@@ -87,14 +107,40 @@ public final class Crate implements NativeRecord {
         return count;
     }
 
+    /**
+     * Sets {@code int count}.
+     */
+    public void setCount(int value) {
+        this.count = value;
+    }
+
     /** {@code double totalWeight} */
     public double getTotalWeight() {
         return totalWeight;
     }
 
+    /**
+     * Sets {@code double totalWeight}.
+     */
+    public void setTotalWeight(double value) {
+        this.totalWeight = value;
+    }
+
     /** {@code CrateState state} */
     public CrateState getState() {
         return state;
+    }
+
+    /** Sets {@code CrateState state} ({@code null}: 0, as C's zero bytes read). */
+    public void setState(CrateState value) {
+        this.state$value = value == null ? 0 : value.value();
+        this.state = value != null ? value : CrateState.ofOrNull(0);
+    }
+
+    /** Sets {@code CrateState state} by its C value, which may be one that {@link CrateState} has no constant for. */
+    public void setStateValue(int value) {
+        this.state = CrateState.ofOrNull(value);
+        this.state$value = value;
     }
 
     /**
@@ -106,9 +152,9 @@ public final class Crate implements NativeRecord {
         return state$value;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -116,7 +162,17 @@ public final class Crate implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Crate copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.id = this.id;
@@ -182,46 +238,6 @@ public final class Crate implements NativeRecord {
      */
     public static NativeArray<Crate> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Crate::read$);
-    }
-
-    /** {@code int id} of element {@code index}, read in place (the struct is not copied). */
-    public static int idAt(NativeArray<Crate> array, int index) {
-        return array.segment().get(id$ELEM, array.offsetOf(index) + id$OFFSET);
-    }
-
-    /** Sets {@code id} of element {@code index} in place. */
-    public static void setIdAt(NativeArray<Crate> array, int index, int value) {
-        array.segment().set(id$ELEM, array.offsetOf(index) + id$OFFSET, value);
-    }
-
-    /** {@code int count} of element {@code index}, read in place (the struct is not copied). */
-    public static int countAt(NativeArray<Crate> array, int index) {
-        return array.segment().get(count$ELEM, array.offsetOf(index) + count$OFFSET);
-    }
-
-    /** Sets {@code count} of element {@code index} in place. */
-    public static void setCountAt(NativeArray<Crate> array, int index, int value) {
-        array.segment().set(count$ELEM, array.offsetOf(index) + count$OFFSET, value);
-    }
-
-    /** {@code double totalWeight} of element {@code index}, read in place (the struct is not copied). */
-    public static double totalWeightAt(NativeArray<Crate> array, int index) {
-        return array.segment().get(totalWeight$ELEM, array.offsetOf(index) + totalWeight$OFFSET);
-    }
-
-    /** Sets {@code totalWeight} of element {@code index} in place. */
-    public static void setTotalWeightAt(NativeArray<Crate> array, int index, double value) {
-        array.segment().set(totalWeight$ELEM, array.offsetOf(index) + totalWeight$OFFSET, value);
-    }
-
-    /** {@code CrateState state} of element {@code index}, read in place (the struct is not copied). */
-    public static CrateState stateAt(NativeArray<Crate> array, int index) {
-        return CrateState.ofOrNull(array.segment().get(state$ELEM, array.offsetOf(index) + state$OFFSET));
-    }
-
-    /** Sets {@code state} of element {@code index} in place. */
-    public static void setStateAt(NativeArray<Crate> array, int index, CrateState value) {
-        array.segment().set(state$ELEM, array.offsetOf(index) + state$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
     }
 
     /**
@@ -291,7 +307,7 @@ public final class Crate implements NativeRecord {
             return this;
         }
 
-        /** {@code Camera sample} */
+        /** {@code Camera sample} ({@code null}: every field zero) */
         public Builder sample(Camera sample) {
             this.sample = sample;
             return this;

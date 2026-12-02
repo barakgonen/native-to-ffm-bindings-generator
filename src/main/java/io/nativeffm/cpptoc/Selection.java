@@ -69,6 +69,7 @@ final class Selection {
             }
         }
         for (var e : bridgedRoot.entrySet()) tr.pending.add(new Path[]{e.getKey(), e.getValue()});
+        prescanAttributeMacros(new ArrayList<>(tr.pending));
         while (!tr.pending.isEmpty()) {
             Path[] next = tr.pending.poll();
             Path key = next[0].toAbsolutePath().normalize();
@@ -85,6 +86,59 @@ final class Selection {
             if (!u.guarded && by.size() > 1 && definesTypes) {          // #defines and declarations may repeat
                 tr.warn(u, 0, u.rel + " has no include guard (#pragma once or #ifndef) and is included by " + by
                         + ": the C++ compiler sees its definitions twice in one translation unit");
+            }
+        }
+    }
+
+    /**
+     * Learns the macros that expand to attributes only (#define PACKED __attribute__((packed)), #define
+     * ALIGN(n) __attribute__((aligned(n)))) from every provider header the bridged ones include, before any is
+     * parsed. The headers are parsed one after the other, so without this a struct that uses PACKED from
+     * compiler.h would take it for its name, or a variable, and its packing would be lost.
+     */
+    private void prescanAttributeMacros(List<Path[]> roots) {
+        Deque<Path[]> todo = new ArrayDeque<>(roots);
+        Set<Path> seen = new HashSet<>();
+        Map<String, List<String[]>> defs = new LinkedHashMap<>();          // name -> {params or null, value}
+        java.util.regex.Pattern inc = java.util.regex.Pattern.compile("(?m)^[ \\t]*#[ \\t]*include[ \\t]*([<\"])([^>\"]+)[>\"]");
+        java.util.regex.Pattern def = java.util.regex.Pattern.compile("(?m)^[ \\t]*#[ \\t]*define[ \\t]+(\\w+)(\\([^)]*\\))?(.*)$");
+        while (!todo.isEmpty()) {
+            Path[] f = todo.poll();
+            Path key = f[0].toAbsolutePath().normalize();
+            if (!seen.add(key)) continue;
+            String src;
+            try {
+                src = Files.readString(key).replace("\r\n", "\n").replace("\\\n", " ");
+            } catch (IOException e) {
+                continue;
+            }
+            src = src.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("//[^\n]*", "");
+            java.util.regex.Matcher m = inc.matcher(src);
+            while (m.find()) {
+                Path[] found = tr.findInclude(m.group(2), m.group(1).equals("<") ? null : key.getParent());
+                if (found != null) todo.add(found);
+            }
+            m = def.matcher(src);
+            while (m.find()) defs.computeIfAbsent(m.group(1), k -> new ArrayList<>()).add(new String[]{m.group(2), m.group(3).strip()});
+        }
+        boolean changed = true;
+        while (changed) {                                       // a macro of attribute macros is one too
+            changed = false;
+            for (var e : defs.entrySet()) {
+                if (tr.attributeMacros.containsKey(e.getKey())) continue;
+                for (String[] d : e.getValue()) {
+                    if (d[1].isEmpty()) continue;               // empty: include guards, IN/OUT (handled as parsed)
+                    if (Preprocessor.classify(d[1], x -> tr.attributeMacros.containsKey(x.text())) != MacroKind.DECOR) continue;
+                    if (!d[1].matches("(?s).*(__attribute__|__declspec|alignas|_Alignas|\\[\\[).*")
+                            && Lexer.lex(d[1]).stream().noneMatch(x -> tr.attributeMacros.containsKey(x.text()))) continue;
+                    tr.attributeMacros.put(e.getKey(), new Macro(e.getKey(), d[0] != null, d[1], MacroKind.DECOR, false));
+                    if (d[0] != null) {
+                        tr.attributeMacroParams.put(e.getKey(), Arrays.stream(d[0].substring(1, d[0].length() - 1).split(","))
+                                .map(String::strip).toList());
+                    }
+                    changed = true;
+                    break;
+                }
             }
         }
     }
@@ -159,6 +213,18 @@ final class Selection {
         }
         while (!todo.isEmpty()) {
             Header u = todo.poll();
+            for (Path inc : u.includes) {                         // #pragma pack in an included header
+                Header d = tr.units.get(inc);
+                if (d == null || d == u || !d.packs()) continue;
+                if (!d.bridged) {
+                    d.neededFor.add("#pragma pack");
+                    d.neededBy.add(u.rel);
+                }
+                if (!d.needed) {
+                    d.needed = true;
+                    todo.add(d);
+                }
+            }
             for (String name : u.identifiers()) {
                 for (Header d : definedIn.getOrDefault(name, Set.of())) {
                     if (d == u) continue;

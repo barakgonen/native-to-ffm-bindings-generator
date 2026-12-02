@@ -26,7 +26,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Lidar()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Lidar implements NativeRecord {
 
@@ -52,39 +56,41 @@ public final class Lidar implements NativeRecord {
     private static final ValueLayout.OfInt beams$ELEM = (ValueLayout.OfInt) RecordSupport.element(LAYOUT, "beams", 1);
     private static final long name$OFFSET = RecordSupport.offset(LAYOUT, "name");
 
-    /**
-     * The empty Lidar: every field zero, "" or {@code null}, as {@code new Lidar()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Lidar EMPTY = new Lidar();
+    private static final RecordSupport.ListSpec<Integer> beams$SPEC0 = new RecordSupport.ListSpec<>(BEAMS_MAX_SIZE, "beams", false, null, () -> 0);
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Lidar ZERO$ = new Lidar();
 
-    private final int id;
-    private final double weight;
-    private final Health health;
-    private final int health$value;
-    private final Point position;
-    private final Pointer<Point> origin;
-    private final List<Integer> beams;
-    private final String name;
+    private int id;
+    private double weight;
+    private Health health;
+    private int health$value;
+    private Point position;
+    private Pointer<Point> origin;
+    private List<Integer> beams;
+    private String name;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Lidar with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Lidar() {
         this(ZEROS$, 0);
     }
 
+    /** A new Lidar with every field zero, as {@code new Lidar()}: for an argument a call does not use. */
+    public static Lidar empty() {
+        return new Lidar();
+    }
+
     private Lidar(Builder b$) {
-        this.id = b$.id;
-        this.weight = b$.weight;
-        this.health = b$.health;
+        setId(b$.id);
+        setWeight(b$.weight);
         this.health$value = b$.health$value;
-        this.position = b$.position;
-        this.origin = b$.origin;
-        this.beams = RecordSupport.list(b$.beams, BEAMS_MAX_SIZE, "beams", false, null);
-        this.name = RecordSupport.checkString(b$.name, NAME_MAX_LENGTH, "name");
+        this.health = Health.ofOrNull(b$.health$value);
+        setPosition(b$.position);
+        setOrigin(b$.origin);
+        setBeams(b$.beams);
+        setName(b$.name);
     }
 
     /** {@code int id} */
@@ -92,14 +98,40 @@ public final class Lidar implements NativeRecord {
         return id;
     }
 
+    /**
+     * Sets {@code int id}.
+     */
+    public void setId(int value) {
+        this.id = value;
+    }
+
     /** {@code double weight} */
     public double getWeight() {
         return weight;
     }
 
+    /**
+     * Sets {@code double weight}.
+     */
+    public void setWeight(double value) {
+        this.weight = value;
+    }
+
     /** {@code Health health} */
     public Health getHealth() {
         return health;
+    }
+
+    /** Sets {@code Health health} ({@code null}: 0, as C's zero bytes read). */
+    public void setHealth(Health value) {
+        this.health$value = value == null ? 0 : value.value();
+        this.health = value != null ? value : Health.ofOrNull(0);
+    }
+
+    /** Sets {@code Health health} by its C value, which may be one that {@link Health} has no constant for. */
+    public void setHealthValue(int value) {
+        this.health = Health.ofOrNull(value);
+        this.health$value = value;
     }
 
     /**
@@ -116,14 +148,37 @@ public final class Lidar implements NativeRecord {
         return position;
     }
 
+    /**
+     * Sets {@code Point position} ({@code null}: every field zero).
+     * The object itself is kept (later changes to it show here): {@code value.copy()} for a copy.
+     */
+    public void setPosition(Point value) {
+        this.position = value != null ? value : new Point();
+    }
+
     /** {@code Point *origin} ({@code null} for {@code NULL}) */
     public Pointer<Point> getOrigin() {
         return origin;
     }
 
-    /** {@code int beams[MAX_BEAMS]} (at most 5 elements) */
+    /**
+     * Sets {@code Point *origin} ({@code null} for {@code NULL}).
+     */
+    public void setOrigin(Pointer<Point> value) {
+        this.origin = value;
+    }
+
+    /** {@code int beams[MAX_BEAMS]} (5 elements) */
     public List<Integer> getBeams() {
         return beams;
+    }
+
+    /**
+     * Sets {@code int beams[MAX_BEAMS]} (at most 5 elements: the rest are zero).
+     * The list is copied: change elements later with {@code getBeams().set(i, v)}.
+     */
+    public void setBeams(List<Integer> value) {
+        this.beams = beams$SPEC0.copyOf(value);
     }
 
     /** {@code char name[NAME_LEN]} (at most 15 UTF-8 bytes) */
@@ -131,9 +186,16 @@ public final class Lidar implements NativeRecord {
         return name;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code char name[NAME_LEN]} (at most 15 UTF-8 bytes).
+     */
+    public void setName(String value) {
+        this.name = RecordSupport.checkString(value, NAME_MAX_LENGTH, "name");
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -141,7 +203,17 @@ public final class Lidar implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Lidar copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.id = this.id;
@@ -166,7 +238,7 @@ public final class Lidar implements NativeRecord {
             for (int i$0 = 0; i$0 < 5; i$0++) {
                 a$0[i$0] = struct.get(beams$ELEM, base$ + beams$OFFSET + i$0 * beams$STRIDE0);
             }
-            this.beams = RecordSupport.listOf(a$0);
+            this.beams = beams$SPEC0.adopt(a$0);
         }
         this.name = RecordSupport.readString(struct, base$ + name$OFFSET, 16);
     }
@@ -217,36 +289,6 @@ public final class Lidar implements NativeRecord {
      */
     public static NativeArray<Lidar> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Lidar::read$);
-    }
-
-    /** {@code int id} of element {@code index}, read in place (the struct is not copied). */
-    public static int idAt(NativeArray<Lidar> array, int index) {
-        return array.segment().get(id$ELEM, array.offsetOf(index) + id$OFFSET);
-    }
-
-    /** Sets {@code id} of element {@code index} in place. */
-    public static void setIdAt(NativeArray<Lidar> array, int index, int value) {
-        array.segment().set(id$ELEM, array.offsetOf(index) + id$OFFSET, value);
-    }
-
-    /** {@code double weight} of element {@code index}, read in place (the struct is not copied). */
-    public static double weightAt(NativeArray<Lidar> array, int index) {
-        return array.segment().get(weight$ELEM, array.offsetOf(index) + weight$OFFSET);
-    }
-
-    /** Sets {@code weight} of element {@code index} in place. */
-    public static void setWeightAt(NativeArray<Lidar> array, int index, double value) {
-        array.segment().set(weight$ELEM, array.offsetOf(index) + weight$OFFSET, value);
-    }
-
-    /** {@code Health health} of element {@code index}, read in place (the struct is not copied). */
-    public static Health healthAt(NativeArray<Lidar> array, int index) {
-        return Health.ofOrNull(array.segment().get(health$ELEM, array.offsetOf(index) + health$OFFSET));
-    }
-
-    /** Sets {@code health} of element {@code index} in place. */
-    public static void setHealthAt(NativeArray<Lidar> array, int index, Health value) {
-        array.segment().set(health$ELEM, array.offsetOf(index) + health$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
     }
 
     /**
@@ -351,7 +393,7 @@ public final class Lidar implements NativeRecord {
             return this;
         }
 
-        /** {@code Point position} */
+        /** {@code Point position} ({@code null}: every field zero) */
         public Builder position(Point position) {
             this.position = position;
             return this;
@@ -363,7 +405,7 @@ public final class Lidar implements NativeRecord {
             return this;
         }
 
-        /** {@code int beams[MAX_BEAMS]} (at most 5 elements) */
+        /** {@code int beams[MAX_BEAMS]} (at most 5 elements: the rest are zero) */
         public Builder beams(List<Integer> beams) {
             this.beams = beams;
             return this;

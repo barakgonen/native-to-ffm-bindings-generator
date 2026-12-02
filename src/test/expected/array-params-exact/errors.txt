@@ -1,0 +1,26 @@
+oranges=CAP
+  CppToC: --array-params: 'oranges=CAP' names a parameter of 3 functions: updateStore, addOrange, restock. Only the parameters you name are arrays, so name the function whose oranges is an array (updateStore.oranges=CAP), or write *.oranges=CAP if it is an array in every one of them
+n=3
+  CppToC: --array-params: 'n=3' names a parameter of 2 functions: updateStore, count. Only the parameters you name are arrays, so name the function whose n is an array (updateStore.n=3), or write *.n=3 if it is an array in every one of them
+a=2
+  CppToC: --array-params: 'a=2': mix.a is a struct passed by value, so it cannot be an array
+mix.a=2
+  CppToC: --array-params: 'mix.a=2': mix.a is a struct passed by value, so it cannot be an array
+count.n=3
+  CppToC: --array-params: 'count.n=3': count.n is not a pointer (int), so it cannot be an array
+label=8
+  CppToC: --array-params: 'label=8': name.label is a string (const char *), so it cannot be an array
+engine=2
+  CppToC: --array-params: 'engine=2': run.engine is a pointer to Engine, a type that is only declared (struct Engine;) and that Java sees only as a handle, so it cannot be an array
+itme=2
+  CppToC: --array-params: 'itme=2': no function bridged to Java has a parameter itme. Pointer parameters (the near names first): shop::fill.items, updateStore.oranges, addOrange.oranges, restock.oranges, shelve.stock, unshelve.stock, shop::total.values, shop::first.values, name.label, run.engine. An entry that names nothing would leave the array it meant passed as one element
+typo.itme=2
+  CppToC: --array-params: 'typo.itme=2': no function bridged to Java is named typo. Pointer parameters (the near names first): shop::fill.items. An entry that names nothing would leave the array it meant passed as one element
+nofn.x=2
+  CppToC: --array-params: 'nofn.x=2': no function bridged to Java is named nofn. An entry that names nothing would leave the array it meant passed as one element
+values=3
+  CppToC: --array-params: 'values=3' names a parameter of 2 functions: shop::total, shop::first. Only the parameters you name are arrays, so name the function whose values is an array (shop::total.values=3), or write *.values=3 if it is an array in every one of them
+oranges=4x
+  CppToC: --array-params: the size in 'oranges=4x' is not a number or a #define name
+bad name=1
+  CppToC: --array-params: 'bad name=1' is not [function.]param[=size] (function: f, ns::f or *)

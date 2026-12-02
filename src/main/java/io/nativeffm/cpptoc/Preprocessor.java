@@ -159,6 +159,11 @@ final class Preprocessor extends HeaderPass {
     }
 
     MacroKind classify(String value) {
+        return classify(value, this::isDecor);
+    }
+
+    /** What a macro's value is; decor: whether a name in it is itself a macro of attributes only. */
+    static MacroKind classify(String value, java.util.function.Predicate<Tok> decor) {
         String v = value.replaceAll("\\s+", " ").strip();
         if (v.equals("extern \"C\" {")) return MacroKind.SCOPE_C;
         if (v.equals("extern \"C++\" {")) return MacroKind.SCOPE_CXX;
@@ -168,7 +173,17 @@ final class Preprocessor extends HeaderPass {
             Tok x = ts.get(i);
             if (x.ident() && Set.of("extern", "inline", "__inline", "__inline__", "__forceinline", "static")
                     .contains(x.text())) continue;
-            if (x.ident() && (CALLCONV.contains(x.text()) || isDecor(x))) continue;
+            if (x.ident() && (CALLCONV.contains(x.text()) || decor.test(x))) {
+                if (i + 1 < ts.size() && ts.get(i + 1).is("(")) {   // NET_ALIGN(4): a macro of attributes, with arguments
+                    int depth = 0, j = i + 1;
+                    for (; j < ts.size(); j++) {
+                        if (ts.get(j).is("(")) depth++;
+                        else if (ts.get(j).is(")") && --depth == 0) break;
+                    }
+                    i = j;
+                }
+                continue;
+            }
             if (x.kind() == K.STRING && (x.text().equals("\"C\"") || x.text().equals("\"C++\""))) continue;
             boolean group = x.ident() && (x.text().equals("__declspec") || x.text().equals("__attribute__"))
                     || x.is("[") && i + 1 < ts.size() && ts.get(i + 1).is("[");
@@ -190,6 +205,7 @@ final class Preprocessor extends HeaderPass {
         if (v == null) {
             Cond f = new Cond(false);
             f.current = c;
+            f.guard = definitionGuard(i, c);
             h.conds.push(f);
             if (c.contains("__cplusplus")) replaced(i, i, "#if " + cxxReplaced(c)); else keep(i, i);
             return;
@@ -200,9 +216,19 @@ final class Preprocessor extends HeaderPass {
         if (v) f.taken = true; else skipInactive();
     }
 
+    /** Whether the #if at i, with condition c, is "#ifndef X" followed by "#define X": a definition guard. */
+    private boolean definitionGuard(int i, String c) {
+        Matcher m = Pattern.compile("!\\s*defined\\s*\\(?\\s*(\\w+)\\s*\\)?").matcher(c.strip());
+        if (!m.matches()) return false;
+        int next = sig0(i + 1);
+        return next < h.n && h.toks.get(next).kind() == K.DIRECTIVE
+                && directiveText(next).matches("#\\s*define\\s+" + Pattern.quote(m.group(1)) + "(\\s+1)?");
+    }
+
     void condElif(int i, String kw, String rest) {
         Cond f = h.conds.peek();
         if (f == null) throw new Fail("#elif without #if");
+        f.guard = false;                                        // its other branches are ordinary conditions
         String c = kw.equals("elifdef") ? "defined(" + rest + ")" : kw.equals("elifndef") ? "!defined(" + rest + ")" : rest;
         if (!f.cxx) {
             f.previous.add(f.current);
@@ -231,6 +257,7 @@ final class Preprocessor extends HeaderPass {
     void condElse(int i) {
         Cond f = h.conds.peek();
         if (f == null) throw new Fail("#else without #if");
+        f.guard = false;
         if (!f.cxx) {
             f.previous.add(f.current);
             f.current = null;

@@ -23,6 +23,9 @@ typedef enum SensorKind
   Humidity
 } SensorKind;
 
+#ifndef struct_struct0_T
+#define struct_struct0_T
+
 typedef struct struct0_T {
   int32_T id;
   SensorKind kind;
@@ -32,11 +35,18 @@ typedef struct struct0_T {
   char_T name[16];
 } struct0_T;
 
+#endif // struct_struct0_T
+
+#ifndef struct_struct1_T
+#define struct_struct1_T
+
 typedef struct struct1_T {
   int32_T count;
   struct0_T best;
   real_T total;
 } struct1_T;
+
+#endif // struct_struct1_T
 
 //
 // File trailer for sensor_types.h

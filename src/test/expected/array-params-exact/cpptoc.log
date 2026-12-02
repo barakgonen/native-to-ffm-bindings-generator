@@ -1,0 +1,4 @@
+CppToC: 1 header bridged to Java, 0 more converted to C (used by them), 0 included but not needed -> <out>/array-params-exact/c/include
+  bridged   shop.hpp  -> ShopApi: 1 struct, 2 constant/macros, 13 functions (7 with C++ linkage)
+  arrays    updateStore.oranges[CAP], shelve.stock[SHELF], unshelve.stock[SHELF], shop::fill.items[CAP], shop::total.values[3] (--array-params)
+  safe wrapper: 13 functions, 1 layout probe, includes [shop.hpp]; 6 with C linkage also declared in the C views (5 file(s) changed)

@@ -199,7 +199,11 @@ final class Api {
         int count = f.params().size() + (f.result() != null ? 1 : 0);
         Method m = jx.method(f.safe(), count);
         if (m == null) {                                // under an #if that is false for jextract: it did not see it
-            if (f.condition() == null) warnings.add(f.safe() + ": could not match the jextract method signature, skipped");
+            if (f.condition() == null) {
+                boolean longDouble = f.decl().matches("(?s).*\\blong\\s+double\\b.*");
+                warnings.add(f.provider() + ": not in jextract's output (" + (longDouble ? "it uses long double, which Java"
+                        + " has no type for" : "a type jextract does not support: see its warnings") + "), skipped");
+            }
             return null;
         }
         Class<?> declaring = m.getDeclaringClass();
@@ -228,6 +232,11 @@ final class Api {
                 en = types.enums.get(ct.name());
             } else if (!jt.isPrimitive() && !ct.fn()) {
                 StructInfo target = types.struct(ct.name());
+                if (arraySize != -2 && target == null && types.handles.containsKey(ct.name())) {
+                    // CppToC rejects arrays of types it knows to be opaque; this one became a handle here
+                    warnings.add(f.provider() + "." + p.name() + ": an array of " + ct.name() + ", which Java sees only"
+                            + " as a handle (" + types.handles.get(ct.name()).reason + "): passed as a MemorySegment");
+                }
                 if ((ct.ptr() == 1 || ct.ptr() == 2) && arraySize == -2 && types.handles.containsKey(ct.name())) {
                     kind = ct.ptr() == 1 ? ParamKind.HANDLE : ParamKind.HANDLE_REF;   // Engine *, Engine **
                     handle = types.handles.get(ct.name());

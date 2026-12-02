@@ -1,0 +1,159 @@
+{
+  "safePrefix": "safe_",
+  "headers": [
+    {
+      "file": "shop.h",
+      "javaClass": "ShopApi",
+      "types": ["Orange"],
+      "functions": ["safe_updateStore", "safe_addOrange", "safe_restock", "safe_shelve", "safe_unshelve", "safe_lastFour", "safe_fill", "safe_total", "safe_first", "safe_mix", "safe_count", "safe_name", "safe_run"],
+      "constants": {"CAP": 4, "SHELF": 2}
+    }
+  ],
+  "structs": [
+    {
+      "name": "Orange",
+      "fields": [
+        {"name": "id", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int id"},
+        {"name": "weight", "type": "double", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "double weight"}
+      ]
+    }
+  ],
+  "opaques": [],
+  "enums": [],
+  "probes": ["Orange"],
+  "functions": [
+    {
+      "safe": "safe_updateStore",
+      "provider": "updateStore",
+      "decl": "double updateStore(Orange* oranges, int n)",
+      "if": null,
+      "result": {"type": "double", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "oranges", "type": "Orange", "ptr": 1, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": 4},
+        {"name": "n", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_addOrange",
+      "provider": "addOrange",
+      "decl": "double addOrange(const Orange* oranges)",
+      "if": null,
+      "result": {"type": "double", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "oranges", "type": "Orange", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_restock",
+      "provider": "restock",
+      "decl": "double restock(Orange* oranges, int count)",
+      "if": null,
+      "result": {"type": "double", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "oranges", "type": "Orange", "ptr": 1, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null},
+        {"name": "count", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_shelve",
+      "provider": "shelve",
+      "decl": "double shelve(Orange* stock)",
+      "if": null,
+      "result": {"type": "double", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "stock", "type": "Orange", "ptr": 1, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": 2}
+      ]
+    },
+    {
+      "safe": "safe_unshelve",
+      "provider": "unshelve",
+      "decl": "double unshelve(Orange* stock)",
+      "if": null,
+      "result": {"type": "double", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "stock", "type": "Orange", "ptr": 1, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": 2}
+      ]
+    },
+    {
+      "safe": "safe_lastFour",
+      "provider": "lastFour",
+      "decl": "double lastFour(const Orange recent[CAP])",
+      "if": null,
+      "result": {"type": "double", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "recent", "type": "Orange", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": 4}
+      ]
+    },
+    {
+      "safe": "safe_fill",
+      "provider": "shop::fill",
+      "decl": "double shop::fill(Orange* items)",
+      "if": null,
+      "result": {"type": "double", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "items", "type": "Orange", "ptr": 1, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": 4}
+      ]
+    },
+    {
+      "safe": "safe_total",
+      "provider": "shop::total",
+      "decl": "int shop::total(const int* values)",
+      "if": null,
+      "result": {"type": "int", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "values", "type": "int", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": 3}
+      ]
+    },
+    {
+      "safe": "safe_first",
+      "provider": "shop::first",
+      "decl": "int shop::first(const int* values)",
+      "if": null,
+      "result": {"type": "int", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "values", "type": "int", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_mix",
+      "provider": "mix",
+      "decl": "Orange mix(Orange a, Orange b)",
+      "if": null,
+      "result": {"type": "Orange", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "a", "type": "Orange", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": true, "array": null},
+        {"name": "b", "type": "Orange", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": true, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_count",
+      "provider": "count",
+      "decl": "int count(int n)",
+      "if": null,
+      "result": {"type": "int", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "n", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_name",
+      "provider": "name",
+      "decl": "int name(const char* label)",
+      "if": null,
+      "result": {"type": "int", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "label", "type": "char", "ptr": 1, "const": true, "char": true, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_run",
+      "provider": "run",
+      "decl": "int run(Engine* engine)",
+      "if": null,
+      "result": {"type": "int", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "engine", "type": "Engine", "ptr": 1, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    }
+  ]
+}

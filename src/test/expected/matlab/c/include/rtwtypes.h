@@ -48,6 +48,7 @@ typedef char_T byte_T;
 /*===========================================================================*
  * Complex number type definitions                                           *
  *===========================================================================*/
+#ifndef CREAL_T
 #define CREAL_T
 
 typedef struct {
@@ -65,6 +66,9 @@ typedef struct {
   real_T im;
 } creal_T;
 
+#endif
+
+#ifndef CINT8_T
 #define CINT8_T
 
 typedef struct {
@@ -72,12 +76,17 @@ typedef struct {
   int8_T im;
 } cint8_T;
 
+#endif
+
+#ifndef CINT32_T
 #define CINT32_T
 
 typedef struct {
   int32_T re;
   int32_T im;
 } cint32_T;
+
+#endif
 
 /*=======================================================================*
  * Min and Max:                                                          *

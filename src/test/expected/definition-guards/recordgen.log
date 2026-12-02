@@ -1,0 +1,3 @@
+RecordGen: 2 struct layouts match the C++ compiler's
+RecordGen: not in Java, as their #if leaves them out with these defines: Extra (#if (defined(WITH_EXTRA)))
+RecordGen: wrote 2 classes, 0 enums, TypedApi (1 function), SafeWrapper, NativeLibraryLoader (libtyped.so, libtyped_safe.so; TYPED_LIBRARY_DIR) to <out>/definition-guards/java/gen/{api,types,runtime,internal}

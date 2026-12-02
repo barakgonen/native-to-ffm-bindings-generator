@@ -26,7 +26,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Paint()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Paint implements NativeRecord {
 
@@ -52,52 +56,66 @@ public final class Paint implements NativeRecord {
     private static final long loose$OFFSET = RecordSupport.offset(LAYOUT, "loose");
     private static final ValueLayout.OfInt loose$ELEM = (ValueLayout.OfInt) RecordSupport.element(LAYOUT, "loose", 0);
 
-    /**
-     * The empty Paint: every field zero, "" or {@code null}, as {@code new Paint()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Paint EMPTY = new Paint();
+    private static final RecordSupport.ListSpec<Toggle> ts$SPEC0 = new RecordSupport.ListSpec<>(TS_MAX_SIZE, "ts", true, null, () -> Toggle.ofOrNull(0));
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Paint ZERO$ = new Paint();
 
-    private final Color c;
-    private final int c$value;
-    private final Color c2;
-    private final int c2$value;
-    private final Shade s;
-    private final int s$value;
-    private final Shade s2;
-    private final int s2$value;
-    private final Toggle t;
-    private final int t$value;
-    private final List<Toggle> ts;
-    private final int loose;
+    private Color c;
+    private int c$value;
+    private Color c2;
+    private int c2$value;
+    private Shade s;
+    private int s$value;
+    private Shade s2;
+    private int s2$value;
+    private Toggle t;
+    private int t$value;
+    private List<Toggle> ts;
+    private int loose;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Paint with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Paint() {
         this(ZEROS$, 0);
     }
 
+    /** A new Paint with every field zero, as {@code new Paint()}: for an argument a call does not use. */
+    public static Paint empty() {
+        return new Paint();
+    }
+
     private Paint(Builder b$) {
-        this.c = b$.c;
         this.c$value = b$.c$value;
-        this.c2 = b$.c2;
+        this.c = Color.ofOrNull(b$.c$value);
         this.c2$value = b$.c2$value;
-        this.s = b$.s;
+        this.c2 = Color.ofOrNull(b$.c2$value);
         this.s$value = b$.s$value;
-        this.s2 = b$.s2;
+        this.s = Shade.ofOrNull(b$.s$value);
         this.s2$value = b$.s2$value;
-        this.t = b$.t;
+        this.s2 = Shade.ofOrNull(b$.s2$value);
         this.t$value = b$.t$value;
-        this.ts = RecordSupport.list(b$.ts, TS_MAX_SIZE, "ts", true, null);
-        this.loose = b$.loose;
+        this.t = Toggle.ofOrNull(b$.t$value);
+        setTs(b$.ts);
+        setLoose(b$.loose);
     }
 
     /** {@code Color c} */
     public Color getC() {
         return c;
+    }
+
+    /** Sets {@code Color c} ({@code null}: 0, as C's zero bytes read). */
+    public void setC(Color value) {
+        this.c$value = value == null ? 0 : value.value();
+        this.c = value != null ? value : Color.ofOrNull(0);
+    }
+
+    /** Sets {@code Color c} by its C value, which may be one that {@link Color} has no constant for. */
+    public void setCValue(int value) {
+        this.c = Color.ofOrNull(value);
+        this.c$value = value;
     }
 
     /**
@@ -114,6 +132,18 @@ public final class Paint implements NativeRecord {
         return c2;
     }
 
+    /** Sets {@code enum color_e c2} ({@code null}: 0, as C's zero bytes read). */
+    public void setC2(Color value) {
+        this.c2$value = value == null ? 0 : value.value();
+        this.c2 = value != null ? value : Color.ofOrNull(0);
+    }
+
+    /** Sets {@code enum color_e c2} by its C value, which may be one that {@link Color} has no constant for. */
+    public void setC2Value(int value) {
+        this.c2 = Color.ofOrNull(value);
+        this.c2$value = value;
+    }
+
     /**
      * The C value of {@code c2}. Unlike {@code getC2()}, which is {@code null} for a value that
      * {@link Color} has no constant for (a newer provider's, say), it is always the value the
@@ -126,6 +156,18 @@ public final class Paint implements NativeRecord {
     /** {@code Shade s} */
     public Shade getS() {
         return s;
+    }
+
+    /** Sets {@code Shade s} ({@code null}: 0, as C's zero bytes read). */
+    public void setS(Shade value) {
+        this.s$value = value == null ? 0 : value.value();
+        this.s = value != null ? value : Shade.ofOrNull(0);
+    }
+
+    /** Sets {@code Shade s} by its C value, which may be one that {@link Shade} has no constant for. */
+    public void setSValue(int value) {
+        this.s = Shade.ofOrNull(value);
+        this.s$value = value;
     }
 
     /**
@@ -142,6 +184,18 @@ public final class Paint implements NativeRecord {
         return s2;
     }
 
+    /** Sets {@code enum shade_e s2} ({@code null}: 0, as C's zero bytes read). */
+    public void setS2(Shade value) {
+        this.s2$value = value == null ? 0 : value.value();
+        this.s2 = value != null ? value : Shade.ofOrNull(0);
+    }
+
+    /** Sets {@code enum shade_e s2} by its C value, which may be one that {@link Shade} has no constant for. */
+    public void setS2Value(int value) {
+        this.s2 = Shade.ofOrNull(value);
+        this.s2$value = value;
+    }
+
     /**
      * The C value of {@code s2}. Unlike {@code getS2()}, which is {@code null} for a value that
      * {@link Shade} has no constant for (a newer provider's, say), it is always the value the
@@ -156,6 +210,18 @@ public final class Paint implements NativeRecord {
         return t;
     }
 
+    /** Sets {@code Toggle t} ({@code null}: 0, as C's zero bytes read). */
+    public void setT(Toggle value) {
+        this.t$value = value == null ? 0 : value.value();
+        this.t = value != null ? value : Toggle.ofOrNull(0);
+    }
+
+    /** Sets {@code Toggle t} by its C value, which may be one that {@link Toggle} has no constant for. */
+    public void setTValue(int value) {
+        this.t = Toggle.ofOrNull(value);
+        this.t$value = value;
+    }
+
     /**
      * The C value of {@code t}. Unlike {@code getT()}, which is {@code null} for a value that
      * {@link Toggle} has no constant for (a newer provider's, say), it is always the value the
@@ -165,9 +231,17 @@ public final class Paint implements NativeRecord {
         return t$value;
     }
 
-    /** {@code Toggle ts[2]} (at most 2 elements) */
+    /** {@code Toggle ts[2]} (2 elements) */
     public List<Toggle> getTs() {
         return ts;
+    }
+
+    /**
+     * Sets {@code Toggle ts[2]} (at most 2 elements: the rest are zero).
+     * The list is copied: change elements later with {@code getTs().set(i, v)}.
+     */
+    public void setTs(List<Toggle> value) {
+        this.ts = ts$SPEC0.copyOf(value);
     }
 
     /** {@code int loose} */
@@ -175,9 +249,16 @@ public final class Paint implements NativeRecord {
         return loose;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code int loose}.
+     */
+    public void setLoose(int value) {
+        this.loose = value;
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -185,7 +266,17 @@ public final class Paint implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Paint copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.c = this.c;
@@ -214,7 +305,7 @@ public final class Paint implements NativeRecord {
             for (int i$0 = 0; i$0 < 2; i$0++) {
                 a$0[i$0] = Toggle.ofOrNull(struct.get(ts$ELEM, base$ + ts$OFFSET + i$0 * ts$STRIDE0));
             }
-            this.ts = RecordSupport.listOf(a$0);
+            this.ts = ts$SPEC0.adopt(a$0);
         }
         this.loose = struct.get(loose$ELEM, base$ + loose$OFFSET);
     }
@@ -265,66 +356,6 @@ public final class Paint implements NativeRecord {
      */
     public static NativeArray<Paint> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Paint::read$);
-    }
-
-    /** {@code Color c} of element {@code index}, read in place (the struct is not copied). */
-    public static Color cAt(NativeArray<Paint> array, int index) {
-        return Color.ofOrNull(array.segment().get(c$ELEM, array.offsetOf(index) + c$OFFSET));
-    }
-
-    /** Sets {@code c} of element {@code index} in place. */
-    public static void setCAt(NativeArray<Paint> array, int index, Color value) {
-        array.segment().set(c$ELEM, array.offsetOf(index) + c$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
-    }
-
-    /** {@code enum color_e c2} of element {@code index}, read in place (the struct is not copied). */
-    public static Color c2At(NativeArray<Paint> array, int index) {
-        return Color.ofOrNull(array.segment().get(c2$ELEM, array.offsetOf(index) + c2$OFFSET));
-    }
-
-    /** Sets {@code c2} of element {@code index} in place. */
-    public static void setC2At(NativeArray<Paint> array, int index, Color value) {
-        array.segment().set(c2$ELEM, array.offsetOf(index) + c2$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
-    }
-
-    /** {@code Shade s} of element {@code index}, read in place (the struct is not copied). */
-    public static Shade sAt(NativeArray<Paint> array, int index) {
-        return Shade.ofOrNull(array.segment().get(s$ELEM, array.offsetOf(index) + s$OFFSET));
-    }
-
-    /** Sets {@code s} of element {@code index} in place. */
-    public static void setSAt(NativeArray<Paint> array, int index, Shade value) {
-        array.segment().set(s$ELEM, array.offsetOf(index) + s$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
-    }
-
-    /** {@code enum shade_e s2} of element {@code index}, read in place (the struct is not copied). */
-    public static Shade s2At(NativeArray<Paint> array, int index) {
-        return Shade.ofOrNull(array.segment().get(s2$ELEM, array.offsetOf(index) + s2$OFFSET));
-    }
-
-    /** Sets {@code s2} of element {@code index} in place. */
-    public static void setS2At(NativeArray<Paint> array, int index, Shade value) {
-        array.segment().set(s2$ELEM, array.offsetOf(index) + s2$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
-    }
-
-    /** {@code Toggle t} of element {@code index}, read in place (the struct is not copied). */
-    public static Toggle tAt(NativeArray<Paint> array, int index) {
-        return Toggle.ofOrNull(array.segment().get(t$ELEM, array.offsetOf(index) + t$OFFSET));
-    }
-
-    /** Sets {@code t} of element {@code index} in place. */
-    public static void setTAt(NativeArray<Paint> array, int index, Toggle value) {
-        array.segment().set(t$ELEM, array.offsetOf(index) + t$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
-    }
-
-    /** {@code int loose} of element {@code index}, read in place (the struct is not copied). */
-    public static int looseAt(NativeArray<Paint> array, int index) {
-        return array.segment().get(loose$ELEM, array.offsetOf(index) + loose$OFFSET);
-    }
-
-    /** Sets {@code loose} of element {@code index} in place. */
-    public static void setLooseAt(NativeArray<Paint> array, int index, int value) {
-        array.segment().set(loose$ELEM, array.offsetOf(index) + loose$OFFSET, value);
     }
 
     /**
@@ -477,7 +508,7 @@ public final class Paint implements NativeRecord {
             return this;
         }
 
-        /** {@code Toggle ts[2]} (at most 2 elements) */
+        /** {@code Toggle ts[2]} (at most 2 elements: the rest are zero) */
         public Builder ts(List<Toggle> ts) {
             this.ts = ts;
             return this;

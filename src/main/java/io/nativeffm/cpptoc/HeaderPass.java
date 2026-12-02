@@ -28,6 +28,7 @@ abstract class HeaderPass {
     int skipBalanced(int i) { return h.skipBalanced(i); }
     int skipAngles(int i) { return h.skipAngles(i); }
     int skipAttributes(int i) { return h.skipAttributes(i); }
+    int skipLayoutAttributes(int i) { return h.skipLayoutAttributes(i); }
     int trailingComments(int i) { return h.trailingComments(i); }
     int[] scanDeclEnd(int i) { return h.scanDeclEnd(i); }
     String directiveText(int i) { return h.directiveText(i); }

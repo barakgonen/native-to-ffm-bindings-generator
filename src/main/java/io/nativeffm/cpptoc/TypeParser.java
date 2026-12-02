@@ -148,14 +148,14 @@ final class TypeParser extends HeaderPass {
         s.typedefForm = typedefForm;
         s.outer = outer;
         int i = sig(kw + 1);
-        layoutAttributes(s, i, skipAttributes(i));                   // struct __attribute__((packed)) S, struct alignas(8) S
-        i = skipAttributes(i);
+        layoutAttributes(s, i, skipLayoutAttributes(i));             // struct __attribute__((packed)) S, struct PACKED S
+        i = skipLayoutAttributes(i);
         if (t(i).ident() && !t(i).is("final")) {
             s.tag = t(i).text();
             i = sig(i + 1);
         }
-        layoutAttributes(s, i, skipAttributes(i));
-        i = skipAttributes(i);
+        layoutAttributes(s, i, skipLayoutAttributes(i));
+        i = skipLayoutAttributes(i);
         if (t(i).is("final")) i = sig(i + 1);
         if (t(i).is(":")) {
             s.opaque = "has a base class";
@@ -177,7 +177,7 @@ final class TypeParser extends HeaderPass {
         s.semi = j;
         s.declFrom = s.close + 1;
         s.declTo = j - 1;
-        layoutAttributes(s, sig(s.close + 1), skipAttributes(sig(s.close + 1)));   // } __attribute__((packed));
+        layoutAttributes(s, sig(s.close + 1), skipLayoutAttributes(sig(s.close + 1)));   // } __attribute__((packed));
         List<String> names = declaratorNames(s.declFrom, s.declTo);
         if (typedefForm) {
             s.cName = s.tag != null && names.contains(s.tag) ? s.tag : !names.isEmpty() ? names.get(0) : s.tag;
@@ -225,8 +225,8 @@ final class TypeParser extends HeaderPass {
         for (int i = from; i <= to + 1; i++) {
             Tok x = i <= to ? t(i) : new Tok(K.PUNCT, ",", 0, 0);
             if (x.kind() == K.COMMENT) continue;
-            if (i <= to && skipAttributes(i) > sig(i)) {              // } __attribute__((packed)) name;
-                i = skipAttributes(i) - 1;
+            if (i <= to && h.skipLayoutAttributes(i) > sig(i)) {      // } __attribute__((packed)) name; } name PACKED;
+                i = h.skipLayoutAttributes(i) - 1;
                 continue;
             }
             if (x.is("(") || x.is("[") || x.is("{")) depth++;
@@ -475,6 +475,8 @@ final class TypeParser extends HeaderPass {
             }
             if ((x.is("&") || x.is("&&")) && depth == 0) bad = "has a reference member";
             if (x.is("auto")) bad = "a member uses auto";
+            if (x.is("long") && t(sig(i + 1)).is("double")) bad = "a member is a long double, which Java has no type for";
+            if (x.ident() && NO_JAVA_TYPE.contains(x.text())) bad = "a member is a " + x.text() + ", which Java has no type for";
         }
         if (bad != null && s.opaque == null) s.opaque = bad;
         if (!access.equals("public") && s.opaque == null) s.opaque = "has " + access + " data members";
@@ -488,6 +490,10 @@ final class TypeParser extends HeaderPass {
         for (int i = from; i <= end; i++) {
             Tok x = t(i);
             if (x.kind() == K.COMMENT) continue;
+            if (h.skipLayoutAttributes(i) > sig(i) && !x.is("[")) {     // int b __attribute__((packed)); int c PACKED;
+                i = h.skipLayoutAttributes(i) - 1;
+                continue;
+            }
             if (x.is("(") && depth == 0) {                          // (*callback)(int)
                 int close = skipBalanced(i) - 1;
                 for (int j = i + 1; j < close; j++) if (t(j).ident() && !isDecor(t(j))) last = j;
@@ -548,7 +554,8 @@ final class TypeParser extends HeaderPass {
      * reads too), so the C and C++ layouts agree.
      */
     void layoutAttributes(StructDef s, int from, int to) {
-        String text = h.src.substring(t(from).start(), from < to ? t(prevSig(to)).end() : t(from).start());
+        if (from >= to) return;
+        String text = h.expandAttributeMacros(from, prevSig(to));      // PACKED -> __attribute__((packed))
         if (text.isBlank()) return;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(
                 "\\b(?:__)?packed(?:__)?\\b|\\b(?:__)?aligned(?:__)?\\s*\\(([^()]*)\\)|\\b(?:alignas|_Alignas)\\s*\\(([^()]*)\\)"
@@ -566,6 +573,10 @@ final class TypeParser extends HeaderPass {
             }
         }
     }
+
+    /** C types jextract cannot give Java (it leaves such fields out of the layout): a struct with one is opaque. */
+    static final Set<String> NO_JAVA_TYPE = Set.of("__int128", "__int128_t", "__uint128_t", "__float128", "_Float128",
+            "_Complex", "_Imaginary", "__complex__");
 
     /** A struct/union/enum definition inside a struct: anonymous ones stay inline, named ones are hoisted. */
     int nestedType(StructDef s, int leading, int m0, int to, String access, Edits e, StructDef top) {

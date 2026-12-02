@@ -20,7 +20,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Inner()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Inner implements NativeRecord {
 
@@ -30,25 +34,26 @@ public final class Inner implements NativeRecord {
     private static final long value$OFFSET = RecordSupport.offset(LAYOUT, "value");
     private static final ValueLayout.OfInt value$ELEM = (ValueLayout.OfInt) RecordSupport.element(LAYOUT, "value", 0);
 
-    /**
-     * The empty Inner: every field zero, "" or {@code null}, as {@code new Inner()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Inner EMPTY = new Inner();
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Inner ZERO$ = new Inner();
 
-    private final int value;
+    private int value;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Inner with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Inner() {
         this(ZEROS$, 0);
     }
 
+    /** A new Inner with every field zero, as {@code new Inner()}: for an argument a call does not use. */
+    public static Inner empty() {
+        return new Inner();
+    }
+
     private Inner(Builder b$) {
-        this.value = b$.value;
+        setValue(b$.value);
     }
 
     /** {@code int value} */
@@ -56,9 +61,16 @@ public final class Inner implements NativeRecord {
         return value;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code int value}.
+     */
+    public void setValue(int value) {
+        this.value = value;
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -66,7 +78,17 @@ public final class Inner implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Inner copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.value = this.value;
@@ -123,16 +145,6 @@ public final class Inner implements NativeRecord {
      */
     public static NativeArray<Inner> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Inner::read$);
-    }
-
-    /** {@code int value} of element {@code index}, read in place (the struct is not copied). */
-    public static int valueAt(NativeArray<Inner> array, int index) {
-        return array.segment().get(value$ELEM, array.offsetOf(index) + value$OFFSET);
-    }
-
-    /** Sets {@code value} of element {@code index} in place. */
-    public static void setValueAt(NativeArray<Inner> array, int index, int value) {
-        array.segment().set(value$ELEM, array.offsetOf(index) + value$OFFSET, value);
     }
 
     /**

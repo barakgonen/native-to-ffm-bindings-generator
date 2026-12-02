@@ -114,11 +114,7 @@ public final class CppToC {
                 case "--name" -> tr.baseName = value(args, ++i, a);
                 case "--safe-prefix" -> tr.prefix = value(args, ++i, a);
                 case "--array-params" -> {
-                    for (String s : list(value(args, ++i, a))) {
-                        String[] kv = s.split("=", 2);
-                        tr.arrayParams.add(kv[0].strip());
-                        tr.arraySizes.put(kv[0].strip(), kv.length == 2 ? kv[1].strip() : "");
-                    }
+                    for (String s : list(value(args, ++i, a))) if (!s.isBlank()) tr.arrays.add(s);
                 }
                 case "--exceptions" -> {
                     for (String s : list(value(args, ++i, a))) {
@@ -180,6 +176,7 @@ public final class CppToC {
             written += write(includeDir.resolve(name), cViews.get(u)) ? 1 : 0;
         }
         List<Fn> safeFns = tr.functions.stream().filter(f -> f.safe).toList();
+        tr.arrays.resolve(tr, safeFns);                                     // only the parameters named are arrays
         List<StructDef> probed = tr.structs.values().stream().filter(x -> x.u.needed && tr.resolver.probed(x)).toList();
         Result result = new Result(tr.baseName, includeDir, includeDir.resolve(tr.baseName + "_safe.h"),
                 tr.out.resolve("src").resolve(tr.baseName + "_safe.cpp"), tr.out.resolve(tr.baseName + "_model.json"),
@@ -218,6 +215,7 @@ public final class CppToC {
                     .map(d -> d.getFileName().toString()).toList() + " not used)");
         }
         long cFns = tr.functions.stream().filter(f -> f.cView && f.u.needed).count();
+        if (!tr.arrays.isEmpty()) info.accept("  arrays    " + String.join(", ", tr.arrays.describe()) + " (--array-params)");
         info.accept("  safe wrapper: " + Selection.plural(safeFns.size(), "function") + ", "
                 + Selection.plural(probed.size(), "layout probe") + ", includes "
                 + tr.selection.roots().stream().map(r -> r.rel).toList() + "; " + cFns

@@ -22,7 +22,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Node()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Node implements NativeRecord {
 
@@ -35,31 +39,32 @@ public final class Node implements NativeRecord {
     private static final long next$OFFSET = RecordSupport.offset(LAYOUT, "next");
     private static final AddressLayout next$ELEM = (AddressLayout) RecordSupport.element(LAYOUT, "next", 0);
 
-    /**
-     * The empty Node: every field zero, "" or {@code null}, as {@code new Node()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Node EMPTY = new Node();
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Node ZERO$ = new Node();
 
-    private final Inner inner;
-    private final Kind kind;
-    private final int kind$value;
-    private final Pointer<Node> next;
+    private Inner inner;
+    private Kind kind;
+    private int kind$value;
+    private Pointer<Node> next;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Node with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Node() {
         this(ZEROS$, 0);
     }
 
+    /** A new Node with every field zero, as {@code new Node()}: for an argument a call does not use. */
+    public static Node empty() {
+        return new Node();
+    }
+
     private Node(Builder b$) {
-        this.inner = b$.inner;
-        this.kind = b$.kind;
+        setInner(b$.inner);
         this.kind$value = b$.kind$value;
-        this.next = b$.next;
+        this.kind = Kind.ofOrNull(b$.kind$value);
+        setNext(b$.next);
     }
 
     /** {@code Inner inner} */
@@ -67,9 +72,29 @@ public final class Node implements NativeRecord {
         return inner;
     }
 
+    /**
+     * Sets {@code Inner inner} ({@code null}: every field zero).
+     * The object itself is kept (later changes to it show here): {@code value.copy()} for a copy.
+     */
+    public void setInner(Inner value) {
+        this.inner = value != null ? value : new Inner();
+    }
+
     /** {@code Kind kind} */
     public Kind getKind() {
         return kind;
+    }
+
+    /** Sets {@code Kind kind} ({@code null}: 0, as C's zero bytes read). */
+    public void setKind(Kind value) {
+        this.kind$value = value == null ? 0 : value.value();
+        this.kind = value != null ? value : Kind.ofOrNull(0);
+    }
+
+    /** Sets {@code Kind kind} by its C value, which may be one that {@link Kind} has no constant for. */
+    public void setKindValue(int value) {
+        this.kind = Kind.ofOrNull(value);
+        this.kind$value = value;
     }
 
     /**
@@ -86,9 +111,16 @@ public final class Node implements NativeRecord {
         return next;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code Node *next} ({@code null} for {@code NULL}).
+     */
+    public void setNext(Pointer<Node> value) {
+        this.next = value;
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -96,7 +128,17 @@ public final class Node implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Node copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.inner = this.inner;
@@ -160,16 +202,6 @@ public final class Node implements NativeRecord {
         return new NativeArray<>(arena, LAYOUT, size, Node::read$);
     }
 
-    /** {@code Kind kind} of element {@code index}, read in place (the struct is not copied). */
-    public static Kind kindAt(NativeArray<Node> array, int index) {
-        return Kind.ofOrNull(array.segment().get(kind$ELEM, array.offsetOf(index) + kind$OFFSET));
-    }
-
-    /** Sets {@code kind} of element {@code index} in place. */
-    public static void setKindAt(NativeArray<Node> array, int index, Kind value) {
-        array.segment().set(kind$ELEM, array.offsetOf(index) + kind$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
-    }
-
     /**
      * Writes this value into the struct at {@code offset} in {@code struct}. Unused array slots and
      * {@code null} values are written as zeros; pointed-to structs are allocated with {@code allocator}.
@@ -221,7 +253,7 @@ public final class Node implements NativeRecord {
         private Builder() {
         }
 
-        /** {@code Inner inner} */
+        /** {@code Inner inner} ({@code null}: every field zero) */
         public Builder inner(Inner inner) {
             this.inner = inner;
             return this;

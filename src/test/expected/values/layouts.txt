@@ -1,0 +1,3 @@
+Cell size=8 align=4 x=0 y=4
+Grid size=104 align=8 cells=0 names=24 corners=48 origin=64 mode=72 level=76 samples=80 next=88 modes=96
+Odd size=24 align=8 EMPTY=0 values=8

@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
  * RecordGen: the Java side of the bindings pipeline. It reads the model CppToC wrote and jextract's output for the
@@ -22,7 +23,7 @@ import java.util.function.Consumer;
  * <pre>
  *   &lt;base&gt;.api        one API class per header (or per Java class several headers share): its #define
  *                     constants, and a static method per function, calling the safe wrapper (ApiWriter)
- *   &lt;base&gt;.types      one value class per struct: immutable, with a builder, read from / written to native memory
+ *   &lt;base&gt;.types      one value class per struct: getters, setters, a builder, read from / written to native memory
  *                     (RecordWriter); one Java enum per C enum (EnumWriter)
  *   &lt;base&gt;.runtime    what the API is used with: NativeArray, Ref, NativeRecord, NativeEnum, SafeWrapper and the
  *                     error types, AdditionalFiles (template/runtime/, copied with the package replaced)
@@ -39,7 +40,8 @@ import java.util.function.Consumer;
  * usage: java io.nativeffm.recordgen.RecordGen --model &lt;name&gt;_model.json
  *            --jextract &lt;jextract --output dir&gt; --jextract-package &lt;pkg&gt; --package &lt;pkg&gt; --out &lt;dir&gt;
  *            [--libraries &lt;file&gt;,...] [--library-dir-variable &lt;NAME&gt;] [--library-paths &lt;path&gt;,...]
- *            [--files &lt;name&gt;,...] [--file-paths &lt;path&gt;,...] [--auto-load true|false] [--module &lt;module name&gt;]
+ *            [--files &lt;name&gt;,...] [--file-paths &lt;path&gt;,...] [--files-dir-variable &lt;NAME&gt;]
+ *            [--auto-load true|false] [--module &lt;module name&gt;]
  *            [--layouts &lt;name&gt;_layouts.txt] [--api-id &lt;id&gt;]
  * </pre>
  * For NativeLibraryLoader, which loads them by their full path: --libraries, the native libraries' file names in
@@ -48,7 +50,8 @@ import java.util.function.Consumer;
  * that can name their folder (default: &lt;PROVIDER&gt;_LIBRARY_DIR, from the next to last library);
  * --library-paths, one per library, where it is when the libraries are not in the jar; --files, the additional
  * files' names (next to the libraries), and --file-paths, one per file, where they are when they are not in the
- * jar; --auto-load false, the API does not load the libraries on its first call (the application calls
+ * jar; --files-dir-variable, the environment variable that can name a folder to copy them into before the
+ * libraries are loaded (default: &lt;PROVIDER&gt;_FILES_DIR); --auto-load false, the API does not load the libraries on its first call (the application calls
  * NativeLibraries.load(); -D&lt;package&gt;.autoLoadNativeLibraries overrides it at run time); --layouts, the
  * C++ compiler's struct layouts (BuildSafeLib --layouts): RecordGen compares them with jextract's and stops on a
  * difference, so a C view that does not describe the C++ struct fails the build, not a call at run time;
@@ -78,11 +81,13 @@ public final class RecordGen {
     private String jextractPkg, pkg, module;
     private List<String> libraries = List.of(), libraryPaths = List.of(), files = List.of(), filePaths = List.of();
     private String libraryDirVariable;
+    private String filesDirVariable;
     private boolean autoLoad = true;
 
     static final String USAGE = "usage: java io.nativeffm.recordgen.RecordGen --model <file> --jextract <dir>"
             + " --jextract-package <pkg> --package <pkg> --out <dir> [--libraries <file>,...]"
             + " [--library-dir-variable <NAME>] [--library-paths <path>,...] [--files <name>,...] [--file-paths <path>,...]"
+            + " [--files-dir-variable <NAME>]"
             + " [--auto-load true|false]"
             + " [--module <name>] [--layouts <name>_layouts.txt] [--api-id <id>]";
 
@@ -130,6 +135,7 @@ public final class RecordGen {
                 case "--module" -> module = v.isBlank() ? null : v;
                 case "--libraries" -> libraries = list(v);
                 case "--library-dir-variable" -> libraryDirVariable = v.isBlank() ? null : v.strip();
+                case "--files-dir-variable" -> filesDirVariable = v.isBlank() ? null : v.strip();
                 case "--library-paths" -> libraryPaths = list(v);
                 case "--files" -> files = list(v);
                 case "--file-paths" -> filePaths = list(v);
@@ -160,6 +166,12 @@ public final class RecordGen {
         }
         if (libraryDirVariable != null && !libraryDirVariable.matches("[A-Za-z_][A-Za-z0-9_.]*")) {
             throw new GenException("--library-dir-variable: " + libraryDirVariable + " is not a variable name");
+        }
+        if (filesDirVariable == null && !libraries.isEmpty()) {
+            filesDirVariable = defaultFilesDirVariable(libraryName(libraries.get(Math.max(0, libraries.size() - 2))));
+        }
+        if (filesDirVariable != null && !filesDirVariable.matches("[A-Za-z_][A-Za-z0-9_.]*")) {
+            throw new GenException("--files-dir-variable: " + filesDirVariable + " is not a variable name");
         }
         if (!libraryPaths.isEmpty() && libraryPaths.size() != libraries.size()) {
             throw new GenException("--library-paths: one path per library in --libraries (" + libraries.size() + ")");
@@ -201,10 +213,16 @@ public final class RecordGen {
         }
         // opaque types, and structs whose layout jextract's output does not give: typed handles
         for (Model.Opaque o : model.opaques()) types.addHandle(o.name(), o.reason());
+        Set<String> excluded = new LinkedHashSet<>();
         for (Model.Struct s : model.structs()) {
             if (types.struct(s.name()) == null && !types.enums.containsKey(s.name())) {
-                types.addHandle(s.name(), "its layout is not in jextract's output");
+                // under an #if the defines make false for jextract (as for the C++ compiler): not in this API
+                if (s.cond() != null) excluded.add(s.name() + " (#if " + s.cond() + ")");
+                else types.addHandle(s.name(), "its layout is not in jextract's output");
             }
+        }
+        if (!excluded.isEmpty()) {
+            info.accept("RecordGen: not in Java, as their #if leaves them out with these defines: " + String.join(", ", excluded));
         }
         for (Types.HandleInfo h : types.handles.values()) {
             if (RESERVED.contains(h.javaName)) {
@@ -227,7 +245,8 @@ public final class RecordGen {
                 else if (types.handles.containsKey(t) && !model.opaques().stream().anyMatch(o -> o.name().equals(t))) {
                     warnings.add(h.file() + ": type " + t + " not found in the jextract output: Java gets it as a handle,"
                             + " not a value class");
-                } else if (!types.handles.containsKey(t)) {
+                } else if (!types.handles.containsKey(t) && model.structs().stream()
+                        .noneMatch(x -> x.name().equals(t) && x.cond() != null)) {
                     warnings.add(h.file() + ": type " + t + " not found in the jextract output");
                 }
             }
@@ -312,13 +331,22 @@ public final class RecordGen {
                 .replace("/*LIBRARIES*/", literals(libraries))
                 .replace("/*API_ID*/\"\"", literal(apiId))
                 .replace("/*VARIABLE*/\"\"", literal(libraryDirVariable == null ? "" : libraryDirVariable))
+                .replace("/*FILES_VARIABLE*/\"\"", literal(filesDirVariable == null || files.isEmpty() ? "" : filesDirVariable))
                 .replace("/*AUTO_LOAD*/true", String.valueOf(autoLoad))
                 .replace("/*GENERATION_PATHS*/", literals(libraryPaths))
                 .replace("/*FILES*/", literals(files))
                 .replace("/*GENERATION_FILES*/", literals(filePaths)));
         bindSymbolLookup(warnings);
         Path moduleInfo = out.resolve("module-info.java");
-        if (module != null) write(moduleInfo, moduleInfo());
+        // exported: the packages that have classes (a provider with functions only has no .types: javac rejects
+        // exporting an empty package)
+        List<String> exported = new ArrayList<>();
+        for (Path d : List.of(apiDir, typesDir, runtimeDir)) {
+            try (Stream<Path> files = Files.list(d)) {
+                if (files.anyMatch(f -> f.toString().endsWith(".java"))) exported.add(d.getFileName().toString());
+            }
+        }
+        if (module != null) write(moduleInfo, moduleInfo(exported));
         else if (Files.isRegularFile(moduleInfo) && generated(moduleInfo)) Files.delete(moduleInfo);   // an earlier run's
 
         warnings.forEach(warn);
@@ -331,9 +359,12 @@ public final class RecordGen {
                         + (libraryDirVariable != null ? "; " + libraryDirVariable : "")
                         + (libraryPaths.isEmpty() ? "" : "; from their folders, not the jar")
                         + (autoLoad ? "" : "; loaded by NativeLibraries.load()"))
-                + (files.isEmpty() ? "" : ", " + plural(files.size(), "additional file"))
+                + (files.isEmpty() ? "" : ", " + plural(files.size(), "additional file")
+                        + (filesDirVariable != null ? "; " + filesDirVariable : ""))
                 + ") to " + base + "/{api,types,runtime,internal}"
-                + (module != null ? "; module-info.java: module " + module + " exports " + pkg + ".api, .types and .runtime" : ""));
+                + (module != null ? "; module-info.java: module " + module + " exports " + pkg + "."
+                        + String.join(", .", exported.subList(0, exported.size() - 1)) + (exported.size() > 1 ? " and ." : "")
+                        + exported.getLast() : ""));
     }
 
     /**
@@ -389,6 +420,11 @@ public final class RecordGen {
         return file.replaceFirst("^lib", "").replaceFirst("\\.so(\\..*)?$", "");
     }
 
+    /** The environment variable that can name a folder to copy the additional files to: FRUITSTORE_FILES_DIR. */
+    public static String defaultFilesDirVariable(String providerLibrary) {
+        return providerLibrary.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "_") + "_FILES_DIR";
+    }
+
     /** The environment variable that can name the libraries' folder: FRUITSTORE_LIBRARY_DIR for fruitstore. */
     public static String defaultLibraryDirVariable(String providerLibrary) {
         return providerLibrary.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "_") + "_LIBRARY_DIR";
@@ -408,22 +444,21 @@ public final class RecordGen {
     }
 
     /** The module: the API's packages are exported; internal and the jextract package are not. */
-    private String moduleInfo() {
+    private String moduleInfo(List<String> exported) {
+        StringBuilder exports = new StringBuilder();
+        for (String p : exported) exports.append("    exports ").append(pkg).append('.').append(p).append(";\n");
         return """
                 /**
                  * The Java API of the provider library, generated by native-to-ffm-bindings-generator. Do not edit.
                  * <p>
-                 * Exported: the API classes ({@code %2$s.api}), the types ({@code %2$s.types}) and what they are used
-                 * with ({@code %2$s.runtime}). Not exported: {@code %2$s.internal}, which the generated classes share, and
-                 * jextract's bindings of the safe wrapper, {@code %3$s}. Code that uses the API cannot see them, so every
-                 * call goes through the API classes.
+                 * Exported: the API classes ({@code %2$s.api}), the types ({@code %2$s.types}, if the provider has any) and
+                 * what they are used with ({@code %2$s.runtime}). Not exported: {@code %2$s.internal}, which the generated
+                 * classes share, and jextract's bindings of the safe wrapper, {@code %3$s}. Code that uses the API cannot
+                 * see them, so every call goes through the API classes.
                  */
                 module %1$s {
-                    exports %2$s.api;
-                    exports %2$s.types;
-                    exports %2$s.runtime;
-                }
-                """.formatted(module, pkg, jextractPkg);
+                %4$s}
+                """.formatted(module, pkg, jextractPkg, exports);
     }
 
     /**
@@ -456,7 +491,11 @@ public final class RecordGen {
             if (st == null || st.layout == null) continue;
             Map<String, Long> c = cxx.get(name);
             if (c == null) {
-                problems.add("struct " + name + ": not in " + layouts.getFileName());
+                String cond = model.structs().stream().filter(x -> x.name().equals(name) && x.cond() != null)
+                        .map(Model.Struct::cond).findFirst().orElse(null);
+                problems.add("struct " + name + ": jextract has it, the C++ compiler does not (no line in "
+                        + layouts.getFileName() + ")" + (cond == null ? "" : ": it is under #if " + cond
+                        + ", which only jextract's defines make true"));
                 continue;
             }
             boolean offsets = model.probes().contains(name);
@@ -480,7 +519,7 @@ public final class RecordGen {
                 }
             }
             if (offsets) for (String f : java.keySet()) p.add(f + " is in the C view, not in C++");
-            if (p.isEmpty() && align > layout.byteAlignment() && size % align == 0) {
+            if (p.isEmpty() && align > layout.byteAlignment()) {      // also typedef struct {...} E ALIGN8: size 1
                 st.layout = layout.withByteAlignment(align);                  // alignas(16) struct Block
                 st.layoutExpr = st.layoutExpr + ".withByteAlignment(" + align + ")";
             } else if (align != layout.byteAlignment()) {

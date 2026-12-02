@@ -159,8 +159,7 @@ final class SafeWrapper {
         String fname = '"' + f.qualified() + '"';
         for (Param p : f.params) {
             String what = p.byValueStruct ? "passed by value" : p.ref && !p.constRefValue ? "a C++ reference"
-                    : required(f, p) && p.type.ptr() > 0 ? (tr.arrayParams.contains(p.name)
-                    || tr.arrayParams.contains(f.name + "." + p.name) ? "an array" : "required") : null;
+                    : required(f, p) && p.type.ptr() > 0 ? "an array" : null;
             if (what == null) continue;
             b.append("    if (").append(p.name).append(" == nullptr) return safe_detail::null_argument(")
                     .append(fname).append(", \"").append(p.name).append("\", \"").append(what).append("\");\n");
@@ -392,7 +391,6 @@ final class SafeWrapper {
 
     /** An --array-params parameter: the wrapper rejects NULL for it. */
     boolean required(Fn f, Param p) {
-        return tr.arrayParams.contains(f.name + "." + p.name) || tr.arrayParams.contains(p.name)
-                || tr.arrayParams.contains(f.qualified() + "." + p.name);
+        return tr.arrays.entry(p) != null;
     }
 }

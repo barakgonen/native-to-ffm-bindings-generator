@@ -26,10 +26,8 @@ final class Translation {
     Path out;
     String baseName;
     String prefix = "safe_";
-    /** --array-params: pointer parameters that are arrays, [function.]param; the safe wrapper rejects NULL for them. */
-    final Set<String> arrayParams = new HashSet<>();
-    /** ... and their sizes as given ("" if none): a number or a #define. */
-    final Map<String, String> arraySizes = new HashMap<>();
+    /** --array-params: the pointer parameters that are arrays (checked against the bridged functions). */
+    final ArrayParams arrays = new ArrayParams();
     /**
      * --exceptions: the provider's own exception types, {C++ type, member that gives the message or null}. The safe
      * wrapper catches them (before std::exception) and reports their message; listed derived classes first.
@@ -56,6 +54,13 @@ final class Translation {
     final Set<Path> excluded = new LinkedHashSet<>();
     final Deque<Path[]> pending = new ArrayDeque<>();
     final Map<String, List<Macro>> macros = new HashMap<>();
+    /**
+     * The macros that expand to attributes only (#define PACKED __attribute__((packed))), from every header the
+     * bridged ones include, learned before any header is parsed (Selection.prescanAttributeMacros): a struct may
+     * use one before the header that defines it is parsed.
+     */
+    final Map<String, Macro> attributeMacros = new HashMap<>();
+    final Map<String, List<String>> attributeMacroParams = new HashMap<>();   // ALIGN(n): [n]
     /** Macro name -> the headers that #define it. */
     final Map<String, Set<Header>> macroUnits = new HashMap<>();
     final Map<String, StructDef> structs = new LinkedHashMap<>();
@@ -95,7 +100,7 @@ final class Translation {
 
     Macro macro(String name) {
         List<Macro> defs = macros.get(name);
-        if (defs == null) return null;
+        if (defs == null) return attributeMacros.get(name);
         for (Macro m : defs) if (m.kind() != MacroKind.OTHER) return m;      // a DECOR definition wins (DEVICE_API)
         return defs.get(0);
     }

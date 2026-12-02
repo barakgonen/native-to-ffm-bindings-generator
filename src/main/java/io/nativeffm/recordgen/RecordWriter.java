@@ -17,13 +17,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Writes the value class of a struct: an immutable final class (not a record: a record constructor takes at most
+ * Writes the value class of a struct: a final class, a Java bean (not a record: a record constructor takes at most
  * 255 parameter slots, too few for structs with hundreds of fields) with
  * <ul>
- *   <li>EMPTY, a default constructor, a getter per field (getX()), a Builder (sizes of lists and strings checked in build());</li>
+ *   <li>a default constructor and empty(), a getter and a setter per field (getX(), setX()), lists of C's size changed in place, a Builder;</li>
  *   <li>reading straight from native memory into the fields (from, fromPointer) and writing back (toNative,
- *       writeTo); allocateArray for a NativeArray, and xAt / setXAt to read or write one field in place;</li>
- *   <li>equals, hashCode and toString with the semantics of a record's.</li>
+ *       writeTo); allocateArray for a NativeArray, whose get / set / update work on whole elements; copy();</li>
+ *   <li>equals and hashCode by content (of the current values), toString as a record's.</li>
  * </ul>
  * For structs with more than CHUNK fields the per-field code is split into methods of CHUNK fields: HotSpot never
  * JIT-compiles a method of more than 8000 bytes of bytecode.
@@ -62,12 +62,16 @@ final class RecordWriter {
                 /**
                  * Value type for:
                  * {@snippet lang=c :
-                %s
+                %1$s
                  * }
                  * <p>
-                 * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+                 * A Java object with a getter and a setter per field: {@code new %3$s()} (every field zero, as an all-zero
+                 * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+                 * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+                 * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+                 * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
                  */
-                public %sfinal class %s implements NativeRecord {
+                public %2$sfinal class %3$s implements NativeRecord {
 
                 """, s.snippet.lines().map(l -> " * " + l).reduce((x, y) -> x + "\n" + y).orElse(""),
                 s.parent != null ? "static " : "", name);
@@ -124,54 +128,61 @@ final class RecordWriter {
         }
         b.append('\n');
 
-        // EMPTY: after the layout constants, which its constructor reads (static fields initialize in order)
-        boolean emptyConst = s.fields.stream().noneMatch(f -> f.javaName().equals("EMPTY"));
-        boolean isEmptyMethod = emptyConst && s.fields.stream().noneMatch(f -> f.javaName().equals("isEmpty"));
-        if (emptyConst) {
-            add(b, in1, """
-                    /**
-                     * The empty %1$s: every field zero, "" or {@code null}, as {@code new %1$s()} and an all-zero C struct.
-                     * Pass it for a struct argument a call does not use.
-                     */
-                    public static final %1$s EMPTY = new %1$s();
-
-                    """, name);
+        // the list fields' specs (size, checks, zeros), then the zero value: after the layout constants, which
+        // its constructor reads (static fields initialize in order)
+        for (Field f : s.fields) {
+            List<String> specs = new ArrayList<>();                  // the innermost first: the outer ones use them
+            JType t = f.type();
+            for (int depth = 0; t instanceof Arr a; depth++, t = a.elem()) {
+                String elem = javaType(a.elem(), true);
+                specs.addFirst(in1 + "private static final RecordSupport.ListSpec<" + elem + "> " + spec(f, depth)
+                        + " = new RecordSupport.ListSpec<>(" + maxConst(f, depth) + ", \"" + f.javaName()
+                        + "[]".repeat(depth) + "\", " + !(a.elem() instanceof Prim) + ", " + elementCheck(a.elem(), f, depth)
+                        + ", " + zeroOf(a.elem(), f, depth) + ");\n");
+            }
+            specs.forEach(b::append);
         }
+        boolean isEmptyMethod = s.fields.stream().noneMatch(f -> f.javaName().equals("isEmpty"));
+        add(b, in1, """
+                /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+                private static final %1$s ZERO$ = new %1$s();
+
+                """, name);
 
         // fields, constructors, getters
-        if (isBig(s)) {
-            add(b, in1, """
-                    // not final: with %d fields, they are assigned in chunk methods
-                    // that keep every method small enough to be JIT-compiled (immutable all the same: no setters)
-                    """, s.fields.size());
-        }
         for (Field f : s.fields) {
-            b.append(in1).append(isBig(s) ? "private " : "private final ").append(javaType(f.type(), false)).append(' ')
-                    .append(f.javaName()).append(";\n");
+            b.append(in1).append("private ").append(javaType(f.type(), false)).append(' ').append(f.javaName()).append(";\n");
             if (rawEnum(f)) {                                     // the C value, also one the Java enum does not know
-                b.append(in1).append(isBig(s) ? "private " : "private final ").append("int ").append(f.javaName())
-                        .append("$value;\n");
+                b.append(in1).append("private int ").append(f.javaName()).append("$value;\n");
             }
         }
         add(b, in1, """
 
                 /**
-                 * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-                 * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-                 * so one default instance can be kept and reused.
+                 * A new %1$s with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+                 * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
                  */
                 public %1$s() {
                     this(ZEROS$, 0);
+                }
+
+                /** A new %1$s with every field zero, as {@code new %1$s()}: for an argument a call does not use. */
+                public static %1$s empty() {
+                    return new %1$s();
                 }
 
                 private %1$s(Builder b$) {
                 """, name);
         StringBuilder chunks = new StringBuilder();
         perField(s, b, in1, chunks, "private void init$%d(Builder b$)", "init$%d(b$);", "", (f, out, ind) -> {
-            String v = "b$." + f.javaName();
-            if (f.type() instanceof Arr || f.type() instanceof Str) v = normalize(f.type(), v, f.javaName(), f, 0);
-            out.append(ind).append("this.").append(f.javaName()).append(" = ").append(v).append(";\n");
-            if (rawEnum(f)) out.append(ind).append("this.").append(f.javaName()).append("$value = b$.").append(f.javaName()).append("$value;\n");
+            // through the setters: what the builder was not given becomes what C's zero bytes read as
+            if (rawEnum(f)) {
+                out.append(ind).append("this.").append(f.javaName()).append("$value = b$.").append(f.javaName()).append("$value;\n");
+                out.append(ind).append("this.").append(f.javaName()).append(" = ").append(((EnumT) f.type()).info().javaName)
+                        .append(".ofOrNull(b$.").append(f.javaName()).append("$value);\n");
+            } else {
+                out.append(ind).append(setter(f)).append("(b$.").append(f.javaName()).append(");\n");
+            }
         });
         b.append(in1).append("}\n").append(chunks).append('\n');
         for (Field f : s.fields) {
@@ -181,7 +192,8 @@ final class RecordWriter {
                         return %s;
                     }
 
-                    """, cDecl(f), limitsDoc(f), javaType(f.type(), false), getter(f), f.javaName());
+                    """, cDecl(f), limitsDoc(f, false), javaType(f.type(), false), getter(f), f.javaName());
+            emitSetter(s, f, b, in1);
             if (rawEnum(f) && valueAccessors(s, f)) {
                 add(b, in1, """
                         /**
@@ -198,9 +210,9 @@ final class RecordWriter {
         }
         if (isEmptyMethod) {
             add(b, in1, """
-                    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+                    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
                     public boolean isEmpty() {
-                        return this == EMPTY || equals(EMPTY);
+                        return equals(ZERO$);
                     }
 
                     """);
@@ -211,10 +223,20 @@ final class RecordWriter {
                     return new Builder();
                 }
 
-                /** A builder holding this value's fields, for a copy with some fields changed. */
+                /**
+                 * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+                 * one's do). Changing one does not change the other.
+                 */
+                public %1$s copy() {
+                    try (Arena arena$ = Arena.ofConfined()) {
+                        return from(toNative(arena$));
+                    }
+                }
+
+                /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
                 public Builder toBuilder() {
                     Builder b$ = new Builder();
-                """);
+                """, name);
         chunks.setLength(0);
         perField(s, b, in1, chunks, "private void toBuilder$%d(Builder b$)", "toBuilder$%d(b$);", "", (f, out, ind) -> {
             out.append(ind).append("b$.").append(f.javaName()).append(" = this.").append(f.javaName()).append(";\n");
@@ -287,27 +309,6 @@ final class RecordWriter {
                 }
 
                 """, name, s.ref());
-
-        // zero-copy access to one field of an array element
-        for (Field f : s.fields) {
-            if (!(f.type() instanceof Prim) && !(f.type() instanceof EnumT)) continue;
-            String j = f.javaName(), cap = Character.toUpperCase(j.charAt(0)) + j.substring(1);
-            String read = "array.segment().get(" + j + "$ELEM, array.offsetOf(index) + " + j + "$OFFSET)";
-            add(b, in1, """
-                    /** {@code %1$s} of element {@code index}, read in place (the struct is not copied). */
-                    public static %2$s %3$sAt(NativeArray<%4$s> array, int index) {
-                        return %5$s;
-                    }
-
-                    /** Sets {@code %3$s} of element {@code index} in place. */
-                    public static void set%6$sAt(NativeArray<%4$s> array, int index, %2$s value) {
-                        array.segment().set(%3$s$ELEM, array.offsetOf(index) + %3$s$OFFSET, %7$s);
-                    }
-
-                    """, cDecl(f), javaType(f.type(), false), j, s.ref(),
-                    f.type() instanceof EnumT e ? e.info().javaName + ".ofOrNull(" + read + ")" : read, cap,
-                    f.type() instanceof EnumT ? "java.util.Objects.requireNonNull(value, \"value\").value()" : "value");
-        }
 
         // writeTo
         add(b, in1, """
@@ -507,7 +508,7 @@ final class RecordWriter {
                         this.%s = %s;
                         return this;
                     }
-                    """, cDecl(f), limitsDoc(f), f.javaName(), javaType(f.type(), false), f.javaName(), f.javaName(), f.javaName());
+                    """, cDecl(f), limitsDoc(f, true), f.javaName(), javaType(f.type(), false), f.javaName(), f.javaName(), f.javaName());
         }
         add(b, in2, """
 
@@ -521,16 +522,20 @@ final class RecordWriter {
         b.append(in1).append("}\n");
     }
 
-    private static String limitsDoc(Field f) {
+    /** What a getter (always C's size) or a builder method (at most it) takes or gives. */
+    private static String limitsDoc(Field f, boolean builder) {
         List<String> dims = new ArrayList<>();
         JType t = f.type();
         while (t instanceof Arr a) {
             dims.add(String.valueOf(a.size()));
             t = a.elem();
         }
-        String r = dims.isEmpty() ? "" : " (at most " + String.join(" x ", dims) + " elements)";
+        String size = String.join(" x ", dims);
+        String r = dims.isEmpty() ? "" : builder ? " (at most " + size + " elements: the rest are zero)" : " (" + size + " elements)";
         if (t instanceof Str s) r += " (at most " + (s.size() - 1) + " UTF-8 bytes)";
         if (t instanceof Ptr || t instanceof Handle) r += " ({@code null} for {@code NULL})";
+        if (t instanceof RawPtr) r += " ({@code MemorySegment.NULL} for {@code NULL}" + (builder ? ", as {@code null} is" : "") + ")";
+        if (t instanceof ByValue && builder && dims.isEmpty()) r += " ({@code null}: every field zero)";
         return r;
     }
 
@@ -564,19 +569,95 @@ final class RecordWriter {
         return Types.constName(f.javaName()) + "_MAX_LENGTH";
     }
 
-    private String normalize(JType t, String value, String label, Field f, int depth) {
-        if (t instanceof Str) {
-            return "RecordSupport.checkString(" + value + ", " + maxLenConst(f) + ", \"" + label + "\")";
+    /** The ListSpec constant of list field f, depth dimensions down: seeds$SPEC0. */
+    private static String spec(Field f, int depth) {
+        return f.javaName() + "$SPEC" + depth;
+    }
+
+    /** How an element of type t is checked (and copied) when set: a string's length, a nested list; or null. */
+    private static String elementCheck(JType t, Field f, int depth) {
+        return switch (t) {
+            case Arr a -> "e$ -> " + spec(f, depth + 1) + ".copyOf(e$)";
+            case Str x -> "e$ -> RecordSupport.checkString(e$, " + maxLenConst(f) + ", \"" + f.javaName()
+                    + "[]".repeat(depth + 1) + "\")";
+            case RawPtr r -> "RecordSupport::orNull";
+            default -> "null";
+        };
+    }
+
+    /** A supplier of what an all-zero C element of type t reads as: 0, "", a new empty struct, NULL, null. */
+    private static String zeroOf(JType t, Field f, int depth) {
+        return switch (t) {
+            case Prim p -> "() -> " + switch (p.layout().carrier().getName()) {
+                case "long" -> "0L";
+                case "short" -> "(short) 0";
+                case "byte" -> "(byte) 0";
+                case "char" -> "(char) 0";
+                case "float" -> "0f";
+                case "double" -> "0.0";
+                case "boolean" -> "false";
+                default -> "0";
+            };
+            case Str x -> "() -> \"\"";
+            case ByValue v -> "() -> new " + v.target().ref() + "()";
+            case EnumT e -> "() -> " + e.info().javaName + ".ofOrNull(0)";
+            case RawPtr r -> "() -> MemorySegment.NULL";
+            case Arr a -> "() -> " + spec(f, depth + 1) + ".zeros()";
+            default -> "() -> null";
+        };
+    }
+
+    /** The setter of a field: x -> setX(...). */
+    static String setter(Field f) {
+        return "set" + Character.toUpperCase(f.javaName().charAt(0)) + f.javaName().substring(1);
+    }
+
+    /** setX: checks and normalizes as build() does (a list to its C size, null to what C's zero bytes read as). */
+    private void emitSetter(StructInfo s, Field f, StringBuilder b, String in1) {
+        String j = f.javaName();
+        if (rawEnum(f)) {
+            add(b, in1, """
+                    /** Sets {@code %1$s} ({@code null}: 0, as C's zero bytes read). */
+                    public void %2$s(%3$s value) {
+                        this.%4$s$value = value == null ? 0 : value.value();
+                        this.%4$s = value != null ? value : %3$s.ofOrNull(0);
+                    }
+
+                    """, cDecl(f), setter(f), ((EnumT) f.type()).info().javaName, j);
+            if (valueAccessors(s, f)) {
+                add(b, in1, """
+                        /** Sets {@code %1$s} by its C value, which may be one that {@link %3$s} has no constant for. */
+                        public void %2$sValue(int value) {
+                            this.%4$s = %3$s.ofOrNull(value);
+                            this.%4$s$value = value;
+                        }
+
+                        """, cDecl(f), setter(f), ((EnumT) f.type()).info().javaName, j);
+            }
+            return;
         }
-        Arr a = (Arr) t;
-        boolean nullable = !(a.elem() instanceof Prim);
-        String inner = "null";
-        if (a.elem() instanceof Arr || a.elem() instanceof Str) {
-            String e = "e$" + depth;
-            inner = e + " -> " + normalize(a.elem(), e, label + "[]", f, depth + 1);
-        }
-        return "RecordSupport.list(" + value + ", " + maxConst(f, depth) + ", \"" + label + "\", "
-                + nullable + ", " + inner + ")";
+        String v = switch (f.type()) {
+            case Arr a -> spec(f, 0) + ".copyOf(value)";
+            case Str x -> "RecordSupport.checkString(value, " + maxLenConst(f) + ", \"" + j + "\")";
+            case ByValue bv -> "value != null ? value : new " + bv.target().ref() + "()";
+            case RawPtr r -> "RecordSupport.orNull(value)";
+            default -> "value";
+        };
+        String extra = switch (f.type()) {
+            case Arr a -> "\n * The list is copied: change elements later with {@code " + getter(f) + "().set(i, v)}.";
+            case ByValue bv -> "\n * The object itself is kept (later changes to it show here): {@code value.copy()} for a copy.";
+            default -> "";
+        };
+        add(b, in1, """
+                /**
+                 * Sets {@code %1$s}%2$s.%3$s
+                 */
+                public void %4$s(%5$s value) {
+                    this.%6$s = %7$s;
+                }
+
+                """, cDecl(f), limitsDoc(f, true), extra, setter(f),
+                javaType(f.type(), false), j, v);
     }
 
     private String readExpr(JType t, String off, Field f, int depth) {
@@ -608,7 +689,7 @@ final class RecordWriter {
         readStmt(a.elem(), arr + "[" + i + "]", off + " + " + i + " * " + f.javaName() + "$STRIDE" + depth, f,
                 depth + 1, b, in1 + "    ");
         b.append(in1).append("}\n");
-        b.append(in1).append(target).append(" = RecordSupport.listOf(").append(arr).append(");\n");
+        b.append(in1).append(target).append(" = ").append(spec(f, depth)).append(".adopt(").append(arr).append(");\n");
         if (depth == 0) b.append(in).append("}\n");
     }
 
