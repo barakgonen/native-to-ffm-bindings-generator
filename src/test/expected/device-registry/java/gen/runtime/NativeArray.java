@@ -17,7 +17,7 @@ import java.util.Objects;
  * <p>
  * C functions that take the array get the memory itself (a pointer to element 0), not a copy, so what
  * they write is visible here at once, and what Java writes with {@link #set} is visible to them.
- * {@link #get} returns an immutable copy of an element.
+ * {@link #get} returns a copy of an element (a new object); {@link #set} and {@link #update} write one back.
  */
 public final class NativeArray<T extends NativeRecord> implements Iterable<T> {
 
@@ -53,9 +53,20 @@ public final class NativeArray<T extends NativeRecord> implements Iterable<T> {
         return size;
     }
 
-    /** A copy of element {@code index}. */
+    /** A copy of element {@code index}: a new object; changing it changes the array only when it is {@link #set}. */
     public T get(int index) {
         return reader.read(segment, offsetOf(index));
+    }
+
+    /**
+     * Changes element {@code index} in place: reads it, lets {@code change} change it (with its setters), and writes
+     * it back. {@code oranges.update(3, o -> o.setWeight(2.5))}.
+     */
+    public void update(int index, java.util.function.Consumer<? super T> change) {
+        Objects.requireNonNull(change, "change");
+        T element = get(index);
+        change.accept(element);
+        set(index, element);
     }
 
     /** Writes {@code value} into element {@code index} ({@code null} writes zeros; pointer fields as addresses). */
@@ -68,7 +79,7 @@ public final class NativeArray<T extends NativeRecord> implements Iterable<T> {
         }
     }
 
-    /** Zeros element {@code index} in place: it then reads as the struct's {@code EMPTY}. */
+    /** Zeros element {@code index} in place: it then reads as an empty struct ({@code isEmpty()}). */
     public void clear(int index) {
         set(index, null);
     }

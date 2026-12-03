@@ -1,0 +1,3 @@
+RecordGen: 13 struct layouts match the C++ compiler's
+warning: half: not in jextract's output (it uses long double, which Java has no type for), skipped
+RecordGen: wrote 13 classes, 0 enums, 2 handles, BuiltinTypesApi (2 functions), MessagesApi (3 functions), UdpApi (2 functions), SafeWrapper, NativeLibraryLoader (libnet.so, libnet_safe.so; NET_LIBRARY_DIR) to <out>/network/java/gen/{api,types,runtime,internal}

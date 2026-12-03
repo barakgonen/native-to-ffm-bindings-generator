@@ -1,0 +1,61 @@
+{
+  "safePrefix": "safe_",
+  "headers": [
+    {
+      "file": "typed.h",
+      "javaClass": "TypedApi",
+      "types": ["tag_Sample", "Window", "Extra"],
+      "functions": ["safe_sampleSpan", "safe_extra"],
+      "constants": {}
+    }
+  ],
+  "structs": [
+    {
+      "name": "tag_Sample",
+      "fields": [
+        {"name": "id", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int id"},
+        {"name": "value", "type": "double", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "double value"}
+      ]
+    },
+    {
+      "name": "Window",
+      "fields": [
+        {"name": "from", "type": "double", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "double from"},
+        {"name": "to", "type": "double", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "double to"}
+      ]
+    },
+    {
+      "name": "Extra",
+      "if": "(defined(WITH_EXTRA))",
+      "fields": [
+        {"name": "x", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int x"}
+      ]
+    }
+  ],
+  "opaques": [],
+  "enums": [],
+  "probes": ["tag_Sample", "Window", "Extra"],
+  "functions": [
+    {
+      "safe": "safe_sampleSpan",
+      "provider": "sampleSpan",
+      "decl": "double sampleSpan(const Sample* sample, const Window* window)",
+      "if": null,
+      "result": {"type": "double", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "sample", "type": "Sample", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null},
+        {"name": "window", "type": "Window", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_extra",
+      "provider": "extra",
+      "decl": "void extra(Extra* e)",
+      "if": "(defined(WITH_EXTRA))",
+      "result": null,
+      "params": [
+        {"name": "e", "type": "Extra", "ptr": 1, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    }
+  ]
+}

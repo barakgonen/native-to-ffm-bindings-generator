@@ -25,7 +25,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Struct0T()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Struct0T implements NativeRecord {
 
@@ -50,37 +54,39 @@ public final class Struct0T implements NativeRecord {
     private static final ValueLayout.OfBoolean calibrated$ELEM = (ValueLayout.OfBoolean) RecordSupport.element(LAYOUT, "calibrated", 0);
     private static final long name$OFFSET = RecordSupport.offset(LAYOUT, "name");
 
-    /**
-     * The empty Struct0T: every field zero, "" or {@code null}, as {@code new Struct0T()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Struct0T EMPTY = new Struct0T();
+    private static final RecordSupport.ListSpec<Double> position$SPEC0 = new RecordSupport.ListSpec<>(POSITION_MAX_SIZE, "position", false, null, () -> 0.0);
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Struct0T ZERO$ = new Struct0T();
 
-    private final int id;
-    private final SensorKind kind;
-    private final int kind$value;
-    private final double weight;
-    private final List<Double> position;
-    private final boolean calibrated;
-    private final String name;
+    private int id;
+    private SensorKind kind;
+    private int kind$value;
+    private double weight;
+    private List<Double> position;
+    private boolean calibrated;
+    private String name;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Struct0T with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Struct0T() {
         this(ZEROS$, 0);
     }
 
+    /** A new Struct0T with every field zero, as {@code new Struct0T()}: for an argument a call does not use. */
+    public static Struct0T empty() {
+        return new Struct0T();
+    }
+
     private Struct0T(Builder b$) {
-        this.id = b$.id;
-        this.kind = b$.kind;
+        setId(b$.id);
         this.kind$value = b$.kind$value;
-        this.weight = b$.weight;
-        this.position = RecordSupport.list(b$.position, POSITION_MAX_SIZE, "position", false, null);
-        this.calibrated = b$.calibrated;
-        this.name = RecordSupport.checkString(b$.name, NAME_MAX_LENGTH, "name");
+        this.kind = SensorKind.ofOrNull(b$.kind$value);
+        setWeight(b$.weight);
+        setPosition(b$.position);
+        setCalibrated(b$.calibrated);
+        setName(b$.name);
     }
 
     /** {@code int32_T id} */
@@ -88,9 +94,28 @@ public final class Struct0T implements NativeRecord {
         return id;
     }
 
+    /**
+     * Sets {@code int32_T id}.
+     */
+    public void setId(int value) {
+        this.id = value;
+    }
+
     /** {@code SensorKind kind} */
     public SensorKind getKind() {
         return kind;
+    }
+
+    /** Sets {@code SensorKind kind} ({@code null}: 0, as C's zero bytes read). */
+    public void setKind(SensorKind value) {
+        this.kind$value = value == null ? 0 : value.value();
+        this.kind = value != null ? value : SensorKind.ofOrNull(0);
+    }
+
+    /** Sets {@code SensorKind kind} by its C value, which may be one that {@link SensorKind} has no constant for. */
+    public void setKindValue(int value) {
+        this.kind = SensorKind.ofOrNull(value);
+        this.kind$value = value;
     }
 
     /**
@@ -107,9 +132,24 @@ public final class Struct0T implements NativeRecord {
         return weight;
     }
 
-    /** {@code real_T position[2]} (at most 2 elements) */
+    /**
+     * Sets {@code real_T weight}.
+     */
+    public void setWeight(double value) {
+        this.weight = value;
+    }
+
+    /** {@code real_T position[2]} (2 elements) */
     public List<Double> getPosition() {
         return position;
+    }
+
+    /**
+     * Sets {@code real_T position[2]} (at most 2 elements: the rest are zero).
+     * The list is copied: change elements later with {@code getPosition().set(i, v)}.
+     */
+    public void setPosition(List<Double> value) {
+        this.position = position$SPEC0.copyOf(value);
     }
 
     /** {@code boolean_T calibrated} */
@@ -117,14 +157,28 @@ public final class Struct0T implements NativeRecord {
         return calibrated;
     }
 
+    /**
+     * Sets {@code boolean_T calibrated}.
+     */
+    public void setCalibrated(boolean value) {
+        this.calibrated = value;
+    }
+
     /** {@code char_T name[16]} (at most 15 UTF-8 bytes) */
     public String getName() {
         return name;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code char_T name[16]} (at most 15 UTF-8 bytes).
+     */
+    public void setName(String value) {
+        this.name = RecordSupport.checkString(value, NAME_MAX_LENGTH, "name");
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -132,7 +186,17 @@ public final class Struct0T implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Struct0T copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.id = this.id;
@@ -154,7 +218,7 @@ public final class Struct0T implements NativeRecord {
             for (int i$0 = 0; i$0 < 2; i$0++) {
                 a$0[i$0] = struct.get(position$ELEM, base$ + position$OFFSET + i$0 * position$STRIDE0);
             }
-            this.position = RecordSupport.listOf(a$0);
+            this.position = position$SPEC0.adopt(a$0);
         }
         this.calibrated = struct.get(calibrated$ELEM, base$ + calibrated$OFFSET);
         this.name = RecordSupport.readString(struct, base$ + name$OFFSET, 16);
@@ -206,46 +270,6 @@ public final class Struct0T implements NativeRecord {
      */
     public static NativeArray<Struct0T> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Struct0T::read$);
-    }
-
-    /** {@code int32_T id} of element {@code index}, read in place (the struct is not copied). */
-    public static int idAt(NativeArray<Struct0T> array, int index) {
-        return array.segment().get(id$ELEM, array.offsetOf(index) + id$OFFSET);
-    }
-
-    /** Sets {@code id} of element {@code index} in place. */
-    public static void setIdAt(NativeArray<Struct0T> array, int index, int value) {
-        array.segment().set(id$ELEM, array.offsetOf(index) + id$OFFSET, value);
-    }
-
-    /** {@code SensorKind kind} of element {@code index}, read in place (the struct is not copied). */
-    public static SensorKind kindAt(NativeArray<Struct0T> array, int index) {
-        return SensorKind.ofOrNull(array.segment().get(kind$ELEM, array.offsetOf(index) + kind$OFFSET));
-    }
-
-    /** Sets {@code kind} of element {@code index} in place. */
-    public static void setKindAt(NativeArray<Struct0T> array, int index, SensorKind value) {
-        array.segment().set(kind$ELEM, array.offsetOf(index) + kind$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
-    }
-
-    /** {@code real_T weight} of element {@code index}, read in place (the struct is not copied). */
-    public static double weightAt(NativeArray<Struct0T> array, int index) {
-        return array.segment().get(weight$ELEM, array.offsetOf(index) + weight$OFFSET);
-    }
-
-    /** Sets {@code weight} of element {@code index} in place. */
-    public static void setWeightAt(NativeArray<Struct0T> array, int index, double value) {
-        array.segment().set(weight$ELEM, array.offsetOf(index) + weight$OFFSET, value);
-    }
-
-    /** {@code boolean_T calibrated} of element {@code index}, read in place (the struct is not copied). */
-    public static boolean calibratedAt(NativeArray<Struct0T> array, int index) {
-        return array.segment().get(calibrated$ELEM, array.offsetOf(index) + calibrated$OFFSET);
-    }
-
-    /** Sets {@code calibrated} of element {@code index} in place. */
-    public static void setCalibratedAt(NativeArray<Struct0T> array, int index, boolean value) {
-        array.segment().set(calibrated$ELEM, array.offsetOf(index) + calibrated$OFFSET, value);
     }
 
     /**
@@ -345,7 +369,7 @@ public final class Struct0T implements NativeRecord {
             return this;
         }
 
-        /** {@code real_T position[2]} (at most 2 elements) */
+        /** {@code real_T position[2]} (at most 2 elements: the rest are zero) */
         public Builder position(List<Double> position) {
             this.position = position;
             return this;

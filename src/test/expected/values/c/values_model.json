@@ -1,0 +1,94 @@
+{
+  "safePrefix": "safe_",
+  "headers": [
+    {
+      "file": "values.h",
+      "javaClass": "ValuesApi",
+      "types": ["Cell", "Grid", "Odd", "Mode", "Level"],
+      "functions": ["safe_gridSum", "safe_gridFill", "safe_oddSum"],
+      "constants": {}
+    }
+  ],
+  "structs": [
+    {
+      "name": "Cell",
+      "fields": [
+        {"name": "x", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int x"},
+        {"name": "y", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int y"}
+      ]
+    },
+    {
+      "name": "Grid",
+      "fields": [
+        {"name": "cells", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int cells[2][3]"},
+        {"name": "names", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char names[3][8]"},
+        {"name": "corners", "type": "Cell", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "Cell corners[2]"},
+        {"name": "origin", "type": "Cell", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "Cell origin"},
+        {"name": "mode", "type": "Mode", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "Mode mode"},
+        {"name": "level", "type": "Level", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "Level level"},
+        {"name": "samples", "type": "double", "ptr": 1, "const": false, "char": false, "fn": false, "decl": "double *samples"},
+        {"name": "next", "type": "Cell", "ptr": 1, "const": false, "char": false, "fn": false, "decl": "Cell *next"},
+        {"name": "modes", "type": "Mode", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "Mode modes[2]"}
+      ]
+    },
+    {
+      "name": "Odd",
+      "fields": [
+        {"name": "EMPTY", "type": "double", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "double EMPTY"},
+        {"name": "values", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int values[3]"}
+      ]
+    }
+  ],
+  "opaques": [],
+  "enums": [
+    {
+      "name": "Mode",
+      "names": ["Mode"],
+      "constants": [
+        {"name": "MODE_OFF", "value": 0},
+        {"name": "MODE_ON", "value": 1}
+      ]
+    },
+    {
+      "name": "Level",
+      "names": ["Level"],
+      "constants": [
+        {"name": "LEVEL_LOW", "value": 1},
+        {"name": "LEVEL_HIGH", "value": 2}
+      ]
+    }
+  ],
+  "probes": ["Cell", "Grid", "Odd"],
+  "functions": [
+    {
+      "safe": "safe_gridSum",
+      "provider": "gridSum",
+      "decl": "int gridSum(const Grid* grid)",
+      "if": null,
+      "result": {"type": "int", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "grid", "type": "Grid", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_gridFill",
+      "provider": "gridFill",
+      "decl": "void gridFill(Grid* grid)",
+      "if": null,
+      "result": null,
+      "params": [
+        {"name": "grid", "type": "Grid", "ptr": 1, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_oddSum",
+      "provider": "oddSum",
+      "decl": "double oddSum(const Odd* odd)",
+      "if": null,
+      "result": {"type": "double", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "odd", "type": "Odd", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    }
+  ]
+}

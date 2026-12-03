@@ -3,6 +3,8 @@ package gen.runtime;
 
 import gen.internal.NativeLibraryLoader;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -33,4 +35,51 @@ public final class AdditionalFiles {
     public static Path path(String name) {
         return NativeLibraryLoader.file(name);
     }
+
+    /** What {@link #copyTo(Path, IfExists, String...)} does with a file that is already in the folder. */
+    public enum IfExists {
+        /** Replace it: the folder gets the files these bindings carry. */
+        REPLACE,
+        /** Leave it as it is (one the site edited, say): only the files not there yet are copied. */
+        KEEP
+    }
+
+    /**
+     * Copies every additional file into {@code dir}, replacing what is there: for a provider library that opens them
+     * by a relative path, {@code copyTo(Path.of(""))} puts them in the working directory, where it looks. Does not
+     * load the native libraries, so call it before the first call into the API and a provider that reads them when
+     * it is loaded finds them too. The variable {@link #DIRECTORY_VARIABLE} does the same without code.
+     *
+     * @return the files in dir
+     */
+    public static List<Path> copyTo(Path dir) {
+        return copyTo(dir, IfExists.REPLACE);
+    }
+
+    /**
+     * Copies additional files {@code names} (none given: all of them) into {@code dir}, made if it is not there: a
+     * file's own name in it, and a file of a folder given to the generator under folder/path-in-it. Each file is
+     * written next to its target and moved over it, so a reader sees the old file or the new one, never half of one.
+     * Does not load the native libraries. The files stay after the application exits: they are the application's.
+     *
+     * @return the files in dir, one per name (copied, or kept as they were)
+     * @throws IllegalArgumentException if a name is not one of {@link #names()}
+     * @throws UncheckedIOException     if a file cannot be written there
+     * @throws IllegalStateException    if a file is not where the libraries come from (the folder {@code <NAME>_LIBRARY_DIR}
+     *                                  names, without it)
+     */
+    public static List<Path> copyTo(Path dir, IfExists ifExists, String... names) {
+        try {
+            return NativeLibraryLoader.copyFiles(dir, ifExists == IfExists.REPLACE, names.length == 0 ? names() : List.of(names));
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot copy the additional files to " + dir.toAbsolutePath() + ": " + e, e);
+        }
+    }
+
+    /**
+     * The environment variable (or system property) that copies every additional file into the folder it names
+     * before the native libraries are loaded, as {@link #copyTo(Path)} would: {@code <NAME>_FILES_DIR=.} for the
+     * working directory. Empty: the bindings have none.
+     */
+    public static final String DIRECTORY_VARIABLE = NativeLibraryLoader.FILES_VARIABLE;
 }

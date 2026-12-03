@@ -1,0 +1,236 @@
+{
+  "safePrefix": "safe_",
+  "headers": [
+    {
+      "file": "builtin_types.h",
+      "javaClass": "BuiltinTypesApi",
+      "types": ["WideText"],
+      "functions": ["safe_wideLength", "safe_digitsOf", "safe_half"],
+      "constants": {}
+    },
+    {
+      "file": "messages.h",
+      "javaClass": "MessagesApi",
+      "types": ["NetSample", "NetPacket", "NetLoose", "NetCounter", "NetHeader", "NetTrailer", "NetAligned", "NetField", "NetBoth", "NetFrame"],
+      "functions": ["safe_packetCheck", "safe_makePacket", "safe_frameCheck"],
+      "constants": {}
+    },
+    {
+      "file": "net_compiler.h",
+      "javaClass": "NetCompiler",
+      "types": [],
+      "functions": [],
+      "constants": {}
+    },
+    {
+      "file": "net_pack_begin.h",
+      "javaClass": "NetPackBegin",
+      "types": [],
+      "functions": [],
+      "constants": {}
+    },
+    {
+      "file": "net_pack_end.h",
+      "javaClass": "NetPackEnd",
+      "types": [],
+      "functions": [],
+      "constants": {}
+    },
+    {
+      "file": "udp.h",
+      "javaClass": "UdpApi",
+      "types": ["UDPChannel_Single", "UDPChannel"],
+      "functions": ["safe_udpChecksum", "safe_udpFill"],
+      "constants": {}
+    }
+  ],
+  "structs": [
+    {
+      "name": "WideText",
+      "fields": [
+        {"name": "letter", "type": "wchar_t", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "wchar_t letter"},
+        {"name": "unit", "type": "char16_t", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "char16_t unit"},
+        {"name": "point", "type": "char32_t", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "char32_t point"}
+      ]
+    },
+    {
+      "name": "NetSample",
+      "fields": [
+        {"name": "kind", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char kind"},
+        {"name": "value", "type": "double", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "double value"},
+        {"name": "port", "type": "unsigned short", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "unsigned short port"}
+      ]
+    },
+    {
+      "name": "NetPacket",
+      "fields": [
+        {"name": "id", "type": "short", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "short id"},
+        {"name": "samples", "type": "NetSample", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "NetSample samples[3]"}
+      ]
+    },
+    {
+      "name": "NetLoose",
+      "fields": [
+        {"name": "kind", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char kind"},
+        {"name": "value", "type": "double", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "double value"}
+      ]
+    },
+    {
+      "name": "NetCounter",
+      "fields": [
+        {"name": "flag", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char flag"},
+        {"name": "count", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int count"}
+      ]
+    },
+    {
+      "name": "NetHeader",
+      "fields": [
+        {"name": "tag", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char tag"},
+        {"name": "length", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int length"}
+      ]
+    },
+    {
+      "name": "NetTrailer",
+      "fields": [
+        {"name": "tag", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char tag"},
+        {"name": "crc", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int crc"}
+      ]
+    },
+    {
+      "name": "NetAligned",
+      "fields": [
+        {"name": "tag", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char tag"}
+      ]
+    },
+    {
+      "name": "NetField",
+      "fields": [
+        {"name": "tag", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char tag"},
+        {"name": "value", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int value NET_PACKED"}
+      ]
+    },
+    {
+      "name": "NetBoth",
+      "fields": [
+        {"name": "tag", "type": "char", "ptr": 0, "const": false, "char": true, "fn": false, "decl": "char tag"},
+        {"name": "value", "type": "short", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "short value"}
+      ]
+    },
+    {
+      "name": "NetFrame",
+      "fields": [
+        {"name": "header", "type": "NetHeader", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "NetHeader header"},
+        {"name": "packet", "type": "NetPacket", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "NetPacket packet"},
+        {"name": "trailer", "type": "NetTrailer", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "NetTrailer trailer"},
+        {"name": "channel", "type": "UDPChannel_Single", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "UDPChannel_Single channel"}
+      ]
+    },
+    {
+      "name": "UDPChannel_Single",
+      "fields": [
+        {"name": "Data", "type": "double", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "double Data[250]"},
+        {"name": "Length", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "int Length"}
+      ]
+    },
+    {
+      "name": "UDPChannel",
+      "fields": [
+        {"name": "Main", "type": "UDPChannel_Single", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "UDPChannel_Single Main"},
+        {"name": "MH", "type": "UDPChannel_Single", "ptr": 0, "const": false, "char": false, "fn": false, "decl": "UDPChannel_Single MH[15]"}
+      ]
+    }
+  ],
+  "opaques": [
+    {"name": "Precise", "reason": "a member is a long double, which Java has no type for"},
+    {"name": "Huge", "reason": "a member is a __int128, which Java has no type for"}
+  ],
+  "enums": [],
+  "probes": ["WideText", "NetSample", "NetPacket", "NetLoose", "NetCounter", "NetHeader", "NetTrailer", "NetAligned", "NetField", "NetBoth", "NetFrame", "UDPChannel_Single", "UDPChannel"],
+  "functions": [
+    {
+      "safe": "safe_wideLength",
+      "provider": "wideLength",
+      "decl": "int wideLength(const WideText& text)",
+      "if": null,
+      "result": {"type": "int", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "text", "type": "WideText", "ptr": 1, "const": true, "char": false, "fn": false, "ref": true, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_digitsOf",
+      "provider": "digitsOf",
+      "decl": "int digitsOf(const Precise* precise)",
+      "if": null,
+      "result": {"type": "int", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "precise", "type": "Precise", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_half",
+      "provider": "half",
+      "decl": "long double half(long double x)",
+      "if": null,
+      "result": {"type": "long double", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "x", "type": "long double", "ptr": 0, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_packetCheck",
+      "provider": "packetCheck",
+      "decl": "int packetCheck(const NetPacket* packet)",
+      "if": null,
+      "result": {"type": "int", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "packet", "type": "NetPacket", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_makePacket",
+      "provider": "makePacket",
+      "decl": "NetPacket makePacket(short id)",
+      "if": null,
+      "result": {"type": "NetPacket", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "id", "type": "short", "ptr": 0, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_frameCheck",
+      "provider": "frameCheck",
+      "decl": "int frameCheck(const NetFrame* frame, const NetLoose* loose, const NetCounter* counter, const NetField* field, const NetBoth* both)",
+      "if": null,
+      "result": {"type": "int", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "frame", "type": "NetFrame", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null},
+        {"name": "loose", "type": "NetLoose", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null},
+        {"name": "counter", "type": "NetCounter", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null},
+        {"name": "field", "type": "NetField", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null},
+        {"name": "both", "type": "NetBoth", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_udpChecksum",
+      "provider": "udpChecksum",
+      "decl": "double udpChecksum(const UDPChannel* channel)",
+      "if": null,
+      "result": {"type": "double", "ptr": 0, "const": false, "char": false, "fn": false},
+      "params": [
+        {"name": "channel", "type": "UDPChannel", "ptr": 1, "const": true, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    },
+    {
+      "safe": "safe_udpFill",
+      "provider": "udpFill",
+      "decl": "void udpFill(UDPChannel* channel, int seed)",
+      "if": null,
+      "result": null,
+      "params": [
+        {"name": "channel", "type": "UDPChannel", "ptr": 1, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null},
+        {"name": "seed", "type": "int", "ptr": 0, "const": false, "char": false, "fn": false, "ref": false, "byValue": false, "array": null}
+      ]
+    }
+  ]
+}

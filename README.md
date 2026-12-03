@@ -15,6 +15,19 @@ No C or JNI code is written by hand. The application calls `RegistryApi.updateRe
 Java objects, and gets a Java exception (or the error handler's decision) when the C++ code throws. The jar the
 project builds carries the native libraries too: the application needs it and nothing else.
 
+**Start here:**
+
+| you want to | read |
+|---|---|
+| use the plugin in a project of yours | [Requirements](#requirements), [Quick start](#quick-start), then [Parameters](#parameters) as needed |
+| know what the Java API looks like | [The generated packages](#the-generated-packages), [What Java gets](#what-java-gets) |
+| fix a build that failed | [Troubleshooting](#troubleshooting); first open `target/native-to-ffm-build.log` |
+| build in a network without internet | [Air-gapped environments](#air-gapped-environments) |
+| ask an AI assistant (an LLM) for help | [Getting help from an AI assistant](#getting-help-from-an-ai-assistant) |
+| change the generator itself | `AGENTS.md`, then `DESIGN.md` (and [Building and testing the plugin](#building-and-testing-the-plugin)) |
+| look up a word (safe wrapper, C view, handle...) | [Words used here](#words-used-here) |
+
+* [Words used here](#words-used-here)
 * [Requirements](#requirements)
 * [Quick start](#quick-start)
 * [Parameters](#parameters)
@@ -33,6 +46,7 @@ project builds carries the native libraries too: the application needs it and no
 * [Performance](#performance)
 * [Compiler](#compiler)
 * [Air-gapped environments](#air-gapped-environments)
+* [Getting help from an AI assistant](#getting-help-from-an-ai-assistant)
 * [Building and testing the plugin](#building-and-testing-the-plugin)
 
 The examples use the provider in `src/test/cases/device-registry`: one function,
@@ -45,6 +59,27 @@ void updateRegistry(int reqType, Camera& camera, Lidar& lidar, Radar& radar,
                     Camera* cameras, Lidar* lidars, Radar* radars,
                     int* sizeOfInternalBuffer, double* cameraCount, double* lidarsCount);
 ```
+
+## Words used here
+
+| word | means |
+|---|---|
+| **provider** | whoever wrote the C++ library Java should call: a vendor, another team, MATLAB Coder |
+| **provider library** | its shared library (`libdevreg.so`). The libraries it needs (`libdevcore.so.1`) are found and bundled by themselves |
+| **provider headers** | its `.hpp`/`.h` files: what the library offers. The generator reads them; it never changes them |
+| **provider folder** (`providerDir`) | the provider's files as shipped: `include/` (headers) and `lib/` (libraries) |
+| **bindings project / bindings jar** | the Maven project that runs this plugin, and the jar it builds: the Java API plus the native libraries |
+| **safe wrapper** | C++ code the plugin writes and compiles (`lib<name>_safe.so`): one C function per provider function, which no C++ exception gets past (see [Why a safe wrapper](#why-a-safe-wrapper)) |
+| **C view** | a C version of a provider header, written for jextract (which cannot read C++), in `target/safe-wrapper/include/` |
+| **jextract** | the JDK's tool that turns C headers into low-level Java FFM bindings; the plugin runs it on the safe wrapper's header |
+| **CppToC, BuildSafeLib, RecordGen** | the plugin's three generators: C++ headers to C views and the safe wrapper; compiling it; writing the Java API |
+| **model** | `<name>_model.json`: what CppToC found in the headers, for RecordGen (the contract between them) |
+| **value class** | the Java class of a C struct (`Camera`): a getter and a setter per field, a builder, `toNative`/`from`; changing it changes no native memory (see [Value classes](#value-classes)) |
+| **handle** | the Java class of a type Java does not look into (a C++ class, an opaque struct): it only points to one (see [Handles](#handles)) |
+| **layout check** | the build compares how the C++ compiler and jextract lay out each struct; a difference stops the build (see [Layout check](#layout-check)) |
+| **additional files** | files the jar carries for the provider (a configuration file), copied out at run time (see [Additional files](#additional-files)) |
+| **extraction folder** | the private temporary folder the libraries (and additional files) are copied to from the jar at run time |
+| **air-gapped** | a network without internet: no Maven Central (see [Air-gapped environments](#air-gapped-environments)) |
 
 ## Requirements
 
@@ -84,11 +119,12 @@ sdk/
     </executions>
     <configuration>
         <providerDir>${project.basedir}/sdk</providerDir>
-        <!-- only if some pointer parameters point to arrays (a C++ declaration cannot say so) -->
+        <!-- only if some pointer parameters point to arrays (a C++ declaration cannot say so): function.param=size.
+             Only these become NativeArrays; every other pointer to a struct is one object -->
         <providerArrayParameters>
-            <providerArrayParameter>cameras=REGISTRY_CAPACITY</providerArrayParameter>
-            <providerArrayParameter>lidars=REGISTRY_CAPACITY</providerArrayParameter>
-            <providerArrayParameter>radars=REGISTRY_CAPACITY</providerArrayParameter>
+            <providerArrayParameter>updateRegistry.cameras=REGISTRY_CAPACITY</providerArrayParameter>
+            <providerArrayParameter>updateRegistry.lidars=REGISTRY_CAPACITY</providerArrayParameter>
+            <providerArrayParameter>updateRegistry.radars=REGISTRY_CAPACITY</providerArrayParameter>
         </providerArrayParameters>
     </configuration>
 </plugin>
@@ -108,7 +144,10 @@ defaults became:
 [INFO] runs where the system has at least: GLIBC_2.14, GLIBCXX_3.4.21, CXXABI_1.3.9, GCC_3.0 (libc.so.6 GLIBC_2.14; ...)
 ```
 
-On the next build, if nothing changed: `[INFO] up to date: ...`, and nothing is generated again.
+On the next build, if nothing changed: `[INFO] up to date: ...`, and nothing is generated again. Every run, up to
+date or not, writes `target/native-to-ffm-build.log`: this whole log, with the build machine's details first and the
+result last. When a build fails, that file is the first thing to read (or to give to whoever helps).
+
 
 `mvn package` then builds a jar that is all an application needs: the Java API and the native libraries (the
 provider's, the ones it needs, and the safe wrapper's), which the API loads by itself on its first call. The
@@ -164,7 +203,7 @@ descriptions, from the plugin itself: `mvn help:describe -Dplugin=io.nativeffm:n
 |---|---|---|
 | `providerDir` | none: set it (or `providerIncludeDirs` and `providerLibraryDir`) | the provider's root folder: headers in `include/`, the library in `lib/`. `-Dnative-to-ffm.providerDir=/opt/sdk` |
 | `providerHeaders` | every header in the include folders | the headers to bridge to Java, `header[=JavaClass]`; see [below](#choosing-the-provider-headers) |
-| `providerArrayParameters` | none | pointer parameters that point to arrays, `[function.]param=size` (a number or a `#define`) |
+| `providerArrayParameters` | none | the pointer parameters that point to arrays, `function.param=size` (a number or a `#define`), `*.param=size` for every function's, or `param=size` if only one function has it; nothing else is an array, and an entry that matches nothing stops the build: see [Arrays](#arrays-nativearray) |
 
 **Optional: the provider**
 
@@ -188,6 +227,7 @@ descriptions, from the plugin itself: `mvn help:describe -Dplugin=io.nativeffm:n
 | `moduleName` | `basePackage` | the module in the generated `module-info.java`, which exports `.api`, `.types` and `.runtime`; see [Hiding the jextract bindings](#hiding-the-jextract-bindings) |
 | `generateModuleInfo` | `true` | `false`: no `module-info.java` (to write your own, or to have none) |
 | `additionalFiles` | none | files or folders to put into the jar with the libraries (configuration files, licences, data); an entry may be a comma-separated list; see [Additional files](#additional-files) |
+| `filesDirVariable` | `<PROVIDERLIBRARY>_FILES_DIR` | the environment variable (or system property) that, at run time, names a folder to copy the additional files into before the libraries are loaded (`.`: the working directory); see [Additional files](#additional-files) |
 | `autoLoadNativeLibraries` | `true` | the API loads the libraries by itself, on its first call; `false`: the application calls `NativeLibraries.load()` first. An application can override it with `-D<basePackage>.autoLoadNativeLibraries=true\|false`. See [Native libraries](#native-libraries-found-bundled-and-loaded-by-themselves). `-Dnative-to-ffm.autoLoadNativeLibraries` |
 | `bundleNativeLibraries` | `true` | puts the libraries into the jar (the provider library, the ones it needs, the safe wrapper's); `false`: the API loads them from where they are now. See [Native libraries](#native-libraries-found-bundled-and-loaded-by-themselves) |
 | `libraryDirVariable` | `<PROVIDERLIBRARY>_LIBRARY_DIR`: `DEVREG_LIBRARY_DIR` | the environment variable (or system property) that names another folder to load the libraries from, at run time |
@@ -284,7 +324,7 @@ CppToC: 4 headers bridged to Java, 1 more converted to C (used by them), 1 inclu
 
 **Java classes.** For each bridged header:
 
-* **its types are split into classes**: every struct is an immutable class of its own (`Camera.java`,
+* **its types are split into classes**: every struct is a value class of its own (`Camera.java`,
   `Struct0T.java`), every enum a Java enum (`Health.java`). Types it uses from headers that are converted but not
   bridged (MATLAB's `creal_T`) get classes too;
 * **its functions and constants stay together in one class**: `device_registry.hpp=RegistryApi` names it; by
@@ -377,26 +417,61 @@ A struct or enum named like a class of `runtime` or `internal`, or like a JDK cl
 | class with virtual functions, private data or a base class | opaque: `typedef struct X X;` | a handle class `X` (pointers only) |
 | struct with bit-fields (`unsigned ready : 1;`) | opaque: Java could not read or write them | a handle class (pointers only) |
 | `struct __attribute__((packed))`, `alignas(16)`, `[[gnu::packed]]`, `#pragma pack` | kept: `__attribute__((packed))`, `aligned(16)`, the pragma | the same layout, [checked](#layout-check) |
+| `#include "pack_begin.h"` ... `#include "pack_end.h"` (a `#pragma pack` in an included header); `#define PACKED __attribute__((packed))`, `ALIGN(n)`, macros of them, from another header | kept: the pragma headers are converted too, the macros expanded | the same layout, [checked](#layout-check) |
+| `#ifndef typedef_Pizza` / `#define typedef_Pizza` / the definition / `#endif` (a guard per definition: MATLAB Coder's `typedef_X`, `struct_tag_X`, `CREAL_T`) | the same guard | the type, as if unguarded: a guard holds where the header declares what it guards |
+| a definition under an ordinary `#if` / `#ifdef FEATURE` | the same `#if` | the type when the defines make it true (`providerDefines`), else left out (the build log says which) |
+| `wchar_t`, `char16_t`, `char32_t` fields | the same (`<stddef.h>`, `uint_least16_t`, `uint_least32_t`) | `int`, `short`, `int` |
+| a `long double` or `__int128` member; a function taking or returning `long double` | the struct opaque; the function skipped, with a warning | a handle class; no method (Java has no such type) |
 | templates, operators, `std::string`, `T&&` | skipped, with a warning | — |
 
 CppToC prints a warning for everything it skips or changes, with the header line.
 
 ### Value classes
 
-Every struct becomes an immutable `final class` with:
+Every struct becomes a `final class` that is a plain Java object, with:
 
-* `EMPTY` and a default constructor (`new Lidar()`, equal to `Lidar.EMPTY`), `isEmpty()`, a getter per field
-  (`lidar.getWeight()`; booleans too: `getCalibrated()`), `builder()` / `toBuilder()`
-  (`Lidar.builder().weight(2.5).build()`; list and string sizes are checked against the C array sizes in
-  `build()`), and `equals` / `hashCode` / `toString` with record semantics (fields kept as `MemorySegment` compare
-  by address);
+* a getter and a setter per field (`lidar.getWeight()`, `lidar.setWeight(2.5)`; booleans too: `getCalibrated()`,
+  `setCalibrated(true)`), a default constructor (`new Lidar()`: every field zero), `empty()` (the same, to pass
+  for an argument a call does not use), `isEmpty()`, `copy()`, `builder()` / `toBuilder()`
+  (`Lidar.builder().weight(2.5).build()`), and `equals` / `hashCode` / `toString` that compare the field values
+  (fields kept as `MemorySegment` compare by address);
 * `from(segment)`, `fromPointer(pointer)`, `pointer(address)`, `toPointer(allocator)`, `toNative(allocator)`,
   `writeTo(segment, offset, allocator)`, and
   `LAYOUT`, the struct's C layout (checked against the C++ compiler's);
-* `allocateArray(arena, n)` for a `NativeArray<Lidar>`, and for every primitive or enum field `xAt(array, i)` and
-  `setXAt(array, i, value)`: zero-copy access to one field of one element.
+* `allocateArray(arena, n)` for a `NativeArray<Lidar>`: see [Arrays](#arrays-nativearray).
 
-`EMPTY` is what an all-zero struct reads as: 0, `""`, lists of zeros, nested structs of zeros, `null` pointers.
+```java
+Lidar lidar = new Lidar();                       // every field zero, as an all-zero C struct
+lidar.setId(5);
+lidar.setWeight(2.5);
+lidar.getBeams().set(0, 7);                      // a C array field: change an element in place
+lidar.getPosition().setX(3);                     // a nested struct: the object itself
+lidars.set(3, lidar);                            // now it is in native memory (a NativeArray<Lidar>)
+lidars.update(3, l -> l.setWeight(2.75));        // one element: get (a copy), change, set back
+```
+
+**An object is Java's, not C's.** Changing it changes no native memory: only `toNative`, a call that takes it,
+and `NativeArray.set` / `update` write it there. What Java reads from C (`from`, `NativeArray.get`, a result, a
+`Ref`) is a new object, a copy. Like any Java object with setters, it is not thread-safe, and one used as a
+`HashMap` key must not be changed. `copy()` is a deep copy (nested structs and lists too; pointer fields point
+where the original's do).
+
+**Every field always holds a value C can take**, so a value equals itself written to C and read back. `new
+Lidar()` is what an all-zero struct reads as, the value of an empty `NativeArray` slot: 0, `""`, lists of zeros,
+nested structs of zeros, the enum constant for 0, `null` pointers. The setters keep it so:
+
+| field (C) | getter | setter |
+|---|---|---|
+| `int id` | `int getId()` | `setId(5)` |
+| `Health health` (an enum) | `Health getHealth()`, `int getHealthValue()` | `setHealth(Health.RED)` (`null`: the constant for 0), `setHealthValue(7)`; see below |
+| `char name[NAME_LEN]` (16) | `String getName()` | `setName("north")`: at most 15 UTF-8 bytes, else `IllegalArgumentException`; `null` is `""` |
+| `int beams[MAX_BEAMS]` (5) | `List<Integer> getBeams()`: always 5 elements; `set(i, v)` changes it, `add` / `remove` throw `UnsupportedOperationException`, a `null` element `NullPointerException` | `setBeams(List.of(1, 2))`: copied and filled with zeros to C's size (`[1, 2, 0, 0, 0]`); more than 5 elements is an `IllegalArgumentException`; `null` is all zeros |
+| an array of structs (`Point corners[4]`) | `List<Point>`, always 4 | as above; a `null` element is a `new Point()` |
+| `Point position` | `Point getPosition()`: the object itself, so changing it changes the lidar | `setPosition(p)` keeps `p` itself (`p.copy()` for a copy); `null` is a `new Point()` |
+| `Point *origin` | `Pointer<Point> getOrigin()`, `null` for `NULL` | `setOrigin(point.toPointer(arena))`; `null` is `NULL` |
+
+`build()` goes through the same setters, so `X.builder().build()` equals `new X()`. `toBuilder()` starts from an
+object's fields (its nested structs are shared: `copy().toBuilder()` for copies).
 
 **Pointer fields are `Pointer<T>`.** A field `Point *origin` is a `Pointer<Point>` (`null` for `NULL`): the
 address, read only when asked (`lidar.getOrigin().get()` copies the `Point` now; `set(point)` writes through it).
@@ -500,21 +575,49 @@ if (FileApi.openLog(path) < 0) {
 try (Arena arena = Arena.ofConfined()) {                // Java owns the memory
     NativeArray<Camera> cameras = Camera.allocateArray(arena, DeviceRegistryTypes.REGISTRY_CAPACITY);
     ...
-    RegistryApi.updateRegistry(DeviceRegistryTypes.REQ_ADD, camera, Lidar.EMPTY, Radar.EMPTY, timeTag, pending,
+    RegistryApi.updateRegistry(DeviceRegistryTypes.REQ_ADD, camera, Lidar.empty(), Radar.empty(), timeTag, pending,
             MemorySegment.NULL, buffer, cameras, lidars, radars, bufferSize, cameraCount, lidarCount);
-    Camera first = cameras.get(0);                      // an immutable copy of one element
+    Camera first = cameras.get(0);                      // a copy of one element: changing it changes no memory
 }                                                       // closing the arena frees the arrays
 ```
 
-* `get`, `set`, `clear(i)`, `clear()`, `size()`, `elementSize()`, `byteSize()`, `segment()`.
+* **One element at a time, as an object**: `get(i)` is a copy of element `i` (a new `Camera`), `set(i, camera)`
+  writes one, `update(i, c -> c.setWeight(2))` does both (get, change, set back), `clear(i)` / `clear()` zero
+  them (empty slots). Also `size()`, `elementSize()`, `byteSize()`, `toList()`, iteration (copies), `segment()`,
+  `offsetOf(i)` and `allocator()`. The value class has no per-field methods for arrays: `cameras.get(i).getId()`
+  reads the id.
 * **The memory is shared with C++**, not copied: what it writes is visible at once, and what Java writes is
   visible to it on its next call. Change an array from Java only if the provider keeps nothing about it between
   calls.
 * **The array size is a contract the signature does not carry.** A C++ `Camera*` takes no length, so list such
   parameters in `providerArrayParameters` with the size the provider assumes. The generated code checks every
   `NativeArray` against it and throws `IllegalArgumentException` before the call for a smaller one.
+* **A hot loop over one field** can skip the copy with plain FFM on the class's layout:
+  `long at = Camera.LAYOUT.byteOffset(MemoryLayout.PathElement.groupElement("weight"));` then
+  `cameras.segment().get(ValueLayout.JAVA_DOUBLE, cameras.offsetOf(i) + at)`.
 * A struct C++ stores in an array keeps its pointer fields: what they point to must stay valid as long as C++
   uses them. `cameras.allocator()` allocates memory that lives as long as the array, for `point.toPointer(...)`.
+
+**Which parameters are arrays: only those `providerArrayParameters` names.** A C++ declaration cannot say
+whether `Camera* cameras` points to one camera or to 500, so the generator never guesses: a pointer to a struct
+is one object (`Camera`, or `Ref<Camera>` in the overload that reads it back) unless an entry names it. An entry
+is `function.param=size`, the size a number or a `#define` of the headers (without `=size`, no size is checked):
+
+| entry | means |
+|---|---|
+| `updateRegistry.cameras=REGISTRY_CAPACITY` | the parameter `cameras` of `updateRegistry` (`registry::updateRegistry.cameras` for one in a namespace) |
+| `*.cameras=REGISTRY_CAPACITY` | the parameter `cameras` of every function that has one |
+| `cameras=REGISTRY_CAPACITY` | the same as `updateRegistry.cameras`, accepted while only one function has a parameter `cameras`; when a second one does, the build stops and asks which (or `*.cameras`) |
+
+Every entry must match: the build stops, before anything is generated, for an entry that names no parameter (the
+message lists the pointer parameters there are, the names like it first), a malformed one, or a parameter that
+cannot be an array: one passed by value or by reference (`Camera&`), `void*`, `const char*` (a
+string), a `Camera**`, a function pointer, a union, or a struct the header only declares (Java cannot know its
+size). A parameter declared `Camera cameras[]` needs no entry. The build log lists what it took:
+
+```
+[INFO]   arrays    updateRegistry.cameras[REGISTRY_CAPACITY], updateRegistry.lidars[REGISTRY_CAPACITY], updateRegistry.radars[REGISTRY_CAPACITY] (--array-params)
+```
 
 Other struct and string arguments are copied into per-thread scratch memory that is reused when the call returns.
 For a function that keeps such a pointer after returning, call the jextract method (`safe_<name>` in
@@ -591,7 +694,7 @@ the `SafeError`:
 
 ```java
 try {
-    RegistryApi.updateRegistry(request, camera, Lidar.EMPTY, Radar.EMPTY, ...);
+    RegistryApi.updateRegistry(request, camera, Lidar.empty(), Radar.empty(), ...);
 } catch (SafeException e) {
     SafeError error = e.error();
     error.exceptionType();   // "std::out_of_range"
@@ -660,10 +763,10 @@ SafeWrapper.setErrorHandler(SafeErrorHandler.THROW);    // back to the default
 // for one block of code, on this thread only (a ScopedValue): here, collect the failures and carry on
 List<SafeError> problems = new ArrayList<>();
 SafeWrapper.runWithErrorHandler(problems::add, () -> {
-    for (Camera c : batch) RegistryApi.updateRegistry(REQ_ADD, c, Lidar.EMPTY, Radar.EMPTY, ...);
+    for (Camera c : batch) RegistryApi.updateRegistry(REQ_ADD, c, Lidar.empty(), Radar.empty(), ...);
 });
 double count = SafeWrapper.callWithErrorHandler(SafeErrorHandler.IGNORE, () -> {
-    RegistryApi.updateRegistry(REQ_ADD, camera, Lidar.EMPTY, Radar.EMPTY, ...);   // a failure here is ignored
+    RegistryApi.updateRegistry(REQ_ADD, camera, Lidar.empty(), Radar.empty(), ...);   // a failure here is ignored
     return cameraCount.get();
 });
 ```
@@ -846,6 +949,29 @@ An entry can also be a comma-separated list, so the files can be a property that
 mvn install -Dadditional.files=/etc/devices/site.cfg,/etc/devices/calibration
 ```
 
+**Where the provider looks for them.** A provider library that opens its configuration by a relative path
+(`fopen("registry.cfg")`) looks in the working directory, where `java` was started, not next to the libraries.
+The application copies them there, or anywhere, before the first call into the API:
+
+```java
+AdditionalFiles.copyTo(Path.of(""));                                  // all of them, into the working directory
+AdditionalFiles.copyTo(Path.of("/opt/app/conf"), IfExists.KEEP);      // leave a file the site changed as it is
+AdditionalFiles.copyTo(dir, IfExists.REPLACE, "registry.cfg");        // only these (calibration/lidar.csv: in dir/calibration/)
+```
+
+or without code, with the variable `filesDirVariable` names (default `<PROVIDERLIBRARY>_FILES_DIR`, an environment
+variable or a system property): the libraries' loader copies every additional file there before it loads them.
+
+```sh
+DEVREG_FILES_DIR=. java -jar app.jar           # or: java -DDEVREG_FILES_DIR=. -jar app.jar
+```
+
+Neither loads the libraries first, so a provider that reads its files when it is loaded (a static initializer)
+finds them too. Each file is written next to its target and moved over it, so a provider never reads half of one;
+`copyTo` replaces what is there unless given `IfExists.KEEP`, the variable always replaces. The files come from
+where the libraries do (the jar, the folder `DEVREG_LIBRARY_DIR` names, or their generation paths), and they stay
+after the application exits: they are the application's.
+
 A name that is not one of them is an `IllegalArgumentException`; a file missing from the folder the variable names
 is an `IllegalStateException`. Files that only the application reads, and not with the native libraries, belong in
 the project's ordinary resources (`src/main/resources`) instead.
@@ -971,6 +1097,13 @@ What the machine that runs the application needs, and what to know about running
 
 ## Troubleshooting
 
+**Every run writes `target/native-to-ffm-build.log`**: the goal's whole log, with the build machine's details
+first (system, JDK, CPUs; the free space where the C++ compiler, jextract and Maven's JVM write temporary files,
+and where the build writes; the compiler and jextract it ran, with their versions), then the settings, the
+commands and their output, the warnings, and the result (`native-to-ffm: done`, or `FAILED:` and the reason). A
+failing build's error names it. It is the one file to look at, or to send, when a build fails; on a machine whose
+console you cannot copy, it is all there. A temporary folder with less than 100 MB free is a warning at the start.
+
 | what you see | why | what to do |
 |---|---|---|
 | `...GenerateMojo has been compiled by a more recent version of the Java Runtime (class file version 69.0)` | Maven runs on a JDK older than 25 | set `JAVA_HOME` to a JDK 25 for Maven |
@@ -982,10 +1115,25 @@ What the machine that runs the application needs, and what to know about running
 | `UnsatisfiedLinkError: ... cannot open shared object file` | a library the provider needs is neither bundled nor installed | install it, or put it into the provider's folder and rebuild |
 | `UnsatisfiedLinkError: no native libraries for linux-aarch64` | the jar was built on another architecture | build the bindings on that architecture |
 | `UnsatisfiedLinkError: ... the jar mixes two builds; rebuild it` | the jar's `libraries.txt` comes from another generation than its classes (a partial or mixed build; its `# api` id differs) | `mvn clean package` |
+| build warning or `UnsatisfiedLinkError: libnet.so has the name of a library of the JDK` | the provider's library (or one it needs) is named like one the JVM loads itself (`libnet.so`, `libzip.so`, `libnio.so`, ...): the dynamic linker would give the JDK's to the libraries that need it | the provider must ship it under another name (file name and SONAME) |
 | `UnsatisfiedLinkError: libfoo.so is loaded in this process already, from ..., and that is another version of it` | two versions of the bindings (or of a library two jars bundle) in one JVM: two class loaders, a redeploy | one version per JVM: restart it (see [Deploying](#deploying)) |
 | build error: `the C views lay out 1 struct differently from the C++ compiler` | the C++ compiler sees a define or option jextract does not, or a layout the C view lost | the define in `providerDefines`, not `safeWrapperCompilerOptions`; see [Layout check](#layout-check) |
-| build warning: `the layout probe ... does not compile` | the provider's headers cannot be compiled on their own with the include folders given | add the missing include folders; the check at the first call still runs |
+| build error: `the C++ compiler ran out of disk space: it could not write /tmp/cc....s`, or `jextract could not write its temporary file /tmp/jextract$....pch` | the machine's `/tmp` (or the build's folder) is full, missing or not writable | free space there; or move the temporary files: `TMPDIR=$HOME/tmp JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=$HOME/tmp mvn install` (the compiler's, and every JVM's: Maven's, jextract's, the tests') |
+| build error: `the C++ compiler ran out of memory`, `the C++ compiler crashed` | the machine, or the compiler itself | close other programs or use a bigger machine; another compiler version (`-Dnative-to-ffm.compiler=g++-12`) |
+| build error: `the safe wrapper does not link: undefined reference to updateStore(...)` | the header declares a function the library does not export: header and library of different versions | use the headers that came with the library |
+| build error: `the provider's header does not compile: fruit_store_types.hpp:99: redeclaration of 'int SysTrack::a11'` | the header itself is wrong (no C++ compiler accepts it: here a member declared twice), or it needs an include folder, a define or an option the build does not give | fix the header, or give what it needs (`providerIncludeDirs`, `providerDefines`, `safeWrapperCompilerOptions`); the compiler's messages are above the error |
+| build error: `struct Pizza: jextract has it, the C++ compiler does not` | a define jextract gets and the compiler does not, or a header only one of them includes | the define in `providerDefines` (both get it); an older plugin did this for every struct under its own `#ifndef typedef_Pizza` guard: update it |
+| build error: `Pizza: two fields map to the Java name data` | two C field names that differ only in case or underscores (`data` and `Data`) | rename one of them in the header |
+| build error: `--array-params: 'oranges=CAP' names a parameter of 3 functions: updateStore, addOrange, restock` | a `providerArrayParameter` without a function, and several functions have that parameter: one function's single object must not become an array because another's has the same name | `updateStore.oranges=CAP` (the function whose parameter is the array), or `*.oranges=CAP` if it is one in every function |
+| build error: `--array-params: 'itme=2': no function bridged to Java has a parameter itme` (or `no function ... is named`) | a typo, or a function the build does not bridge (not in `providerHeaders`) | use a name from the list the message gives |
+| build error: `--array-params: 'mix.a=2': mix.a is a struct passed by value, so it cannot be an array` (a reference, `const char *`, a type only declared...) | the entry names a parameter that is not a pointer to elements Java can lay out | remove the entry; only `T*` parameters (`T` a struct, an enum or a number) can be arrays |
+| a struct parameter is a `NativeArray` you did not ask for, or one element you meant as an array | arrays are exactly the `providerArrayParameters` entries (plus parameters declared `T a[]`); the build log's `arrays` line lists them | add or qualify the entry: `function.param=size` |
+| build warning: `the layout probe ... does not compile` | the safe wrapper builds, but the provider's headers cannot all be included together | the check at the first call still runs; make the headers includable together to get the build-time check |
+| build error: `the C views lay out 8 structs differently from the C++ compiler` after a header change | a packing the C view lost: check that the plugin is this version (`#pragma pack` from included headers, attribute macros from another header are kept) | run `collect-layout-report.sh` in the bindings project and send `layout-report.txt` |
 | build warning: `struct X is opaque in C (has bit-fields ...)` | Java cannot read or write bit-fields | Java gets a handle class for it (pointers only; see [Handles](#handles)) |
+| code written for an earlier build: `cannot find symbol: variable EMPTY`, `method weightAt(NativeArray<Orange>,int)`, `setWeightAt(...)` | value classes are now objects with setters, and `NativeArray` does the per-element work | `Orange.EMPTY` -> `Orange.empty()`; `Orange.weightAt(oranges, i)` -> `oranges.get(i).getWeight()`; `Orange.setWeightAt(oranges, i, v)` -> `oranges.update(i, o -> o.setWeight(v))` (a hot loop: plain FFM, see [Arrays](#arrays-nativearray)) |
+| `UnsupportedOperationException` from `getSeeds().add(...)`; `IllegalArgumentException: seeds has 6 elements, the maximum is 5` | a list field is its C array: it always has C's size | change elements with `set(i, v)`, or `setSeeds(list)` with at most that many (the rest become zeros) |
+| a change to an element of a `NativeArray` is lost (`array.get(i).setWeight(2)`) | `get(i)` is a copy; changing it changes no native memory | `array.update(i, x -> x.setWeight(2))`, or `set(i, x)` after changing it |
 | `IllegalArgumentException: no Mode constant has the value 7` | the provider returns an enum value the bindings do not know (a newer provider) | regenerate the bindings from its headers; struct fields keep the value (`getModeValue()`) |
 | `IllegalStateException: the native libraries are not loaded, and automatic loading is off` | `autoLoadNativeLibraries` false, or `-D<base>.autoLoadNativeLibraries=false` | call `NativeLibraries.load()` first, or turn automatic loading on |
 | `WARNING: A restricted method in java.lang.System has been called` | native access not enabled | `--enable-native-access=...` (see [Deploying](#deploying)) |
@@ -1004,10 +1152,11 @@ in/out pointers), JDK 25 on a 2-core cloud VM:
 * **The Java API costs about 200 ns per call** on top: the three structs are copied into native memory and the
   in/out parameters read back. Arguments go into a per-thread bump-allocated scratch buffer, released when the
   call returns: no `Arena`, `malloc` or `free` per call.
-* **Arrays**: a `NativeArray` is passed without copying. `get(i)` reads straight from memory into the object; for
-  hot loops over one field, `Camera.weightAt(cameras, i)` is a single memory read (~1 ns, the same as raw FFM).
-  Writing a struct allocates nothing (its pointer fields are addresses); what `toPointer(array.allocator())`
-  copies is carved out of 64 KB chunks of the array's arena.
+* **Arrays**: a `NativeArray` is passed without copying. `get(i)` copies one element into a new object (about
+  50 ns for a 40-byte struct with a string), `set(i, x)` writes one (about 70 ns), `update(i, change)` does both.
+  For a hot loop over one field, read it in place with plain FFM on `LAYOUT` (see
+  [Arrays](#arrays-nativearray)): no object at all. Writing a struct allocates nothing (its pointer fields are
+  addresses); what `toPointer(array.allocator())` copies is carved out of 64 KB chunks of the array's arena.
 * **Big structs**: HotSpot never JIT-compiles a method over 8000 bytes of bytecode, so for structs with more than
   32 fields the per-field code is split into methods of 32 fields (for a 402-field struct: passing it 15x faster,
   reading it 9x faster than one big method).
@@ -1042,12 +1191,15 @@ copy into their output, and the plugin descriptor. The only classes outside the 
 dependencies, and Maven does not look for them in a repository. The build keeps it that way: an enforcer rule
 fails it if a dependency with another scope is added.
 
-To use it in a network without access to Maven Central, build it outside (`mvn package`), and take in two files:
+To use it in a network without access to Maven Central, build it outside (`mvn package`), and take in these files:
 
 | file | |
 |---|---|
 | `target/native-to-ffm-bindings-generator-<version>.jar` | the plugin |
 | `pom.xml` | its POM: no parent, nothing to resolve |
+| `install-offline.sh` | installs the two above into a Maven repository folder, without Maven (optional) |
+| `collect-layout-report.sh`, `llm-context.sh` | to investigate a failed build there: see below and [Getting help from an AI assistant](#getting-help-from-an-ai-assistant) |
+| `README.md`, `AGENTS.md`, `DESIGN.md`, `.claude/` | the documents, for you and for an AI assistant used there |
 
 Then install them in the air-gapped network, in one of three ways:
 
@@ -1066,6 +1218,55 @@ The project that uses the plugin also needs its usual Maven plugins (compiler, r
 air-gapped repository, as any Maven build does. The application that uses the generated jar needs only that jar
 and a JDK: the native libraries are in it.
 
+**When a layout check fails there**, `collect-layout-report.sh` (next to `install-offline.sh`; take it in too)
+gathers what is needed to find out why, without changing anything: run the failing build with its output kept,
+then the script in the bindings project.
+
+```sh
+mvn -o generate-sources 2>&1 | tee build.log
+sh collect-layout-report.sh build.log                 # --with-headers adds the structs' C++ definitions
+```
+
+It writes `layout-report.txt`: the machine and tools, the plugin's settings, the error, and for each struct the C++
+compiler's layout, the C view's and jextract's. Check it before taking it out (it holds your structs' names and
+fields; rename what you must, keep the numbers).
+
+## Getting help from an AI assistant
+
+An AI assistant (an LLM) can help with a failed build, a provider header, or a change to the generator, if it gets
+the **context**: the documents, the configuration, the build's logs and the machine. Give it in one of these ways.
+
+**One file, for a chat assistant.** In the plugin's folder (or anywhere, naming the projects):
+
+```sh
+sh llm-context.sh                                    # this plugin + the projects next to it that use it
+sh llm-context.sh ~/work/my-bindings ~/work/my-app   # this plugin + your projects
+sh llm-context.sh --with-headers ~/work/my-bindings  # + the provider's headers (for a struct, a function, a layout)
+sh llm-context.sh --with-sources ...                 # + the projects' own source code (src/, never target/)
+```
+
+It writes `llm-context.md` and changes nothing: each project's documents (`AGENTS.md`, `README.md`, `DESIGN.md`,
+this plugin's skill), its `pom.xml` and list of files, what its last build left in `target/`
+(`native-to-ffm-build.log`, test reports, `layout-report.txt`, a `build.log` you kept with
+`mvn install 2>&1 | tee build.log`), and the machine (Linux, JDK, Maven, compiler, jextract, free space). JVM
+option lines (`Picked up JAVA_TOOL_OPTIONS`) are left out: they can hold proxy settings. **Read the file before it
+leaves a closed network:** it has your paths and project names, and with `--with-headers` the provider's headers.
+Upload or paste it, then ask, with the exact `[ERROR]` lines:
+
+```
+The attached llm-context.md describes a Maven plugin that generates Java FFM bindings from C++ headers, and my
+projects that use it. Read its "To the assistant" part and the AGENTS.md files in it first.
+My problem: <what you did, what you expected, what happened, the [ERROR] lines>.
+```
+
+**An assistant that reads files (Claude Code or another coding agent).** Open the plugin's folder (or the folder
+with all the projects): it reads `AGENTS.md` by itself (Claude Code: `CLAUDE.md`, which loads `AGENTS.md`), and
+`AGENTS.md` says what to read next. Tell it what happened, with the `[ERROR]` lines and where the build log is.
+
+**By hand**, in this order: `AGENTS.md`; this README (or the section about the problem); the bindings project's
+`pom.xml` and `target/native-to-ffm-build.log`; for a layout error `layout-report.txt`; for a change inside the
+plugin `DESIGN.md` and `.claude/skills/native-to-ffm-generator/`.
+
 ## Building and testing the plugin
 
 ```sh
@@ -1081,8 +1282,10 @@ on the samples with their minimal configuration (and runs one sample's applicati
 `runtime.sh`, which runs generated bindings where one jar on one class path is not the whole story: two vendors'
 jars together, two versions of one in two class loaders, packed and aligned structs, unknown enum values, a
 struct argument bigger than the scratch memory, a define the C++ compiler alone gets (the build must stop), a
-provider shipped as `libfoo.so.1` only with its own libstdc++. `samples.sh` and `runtime.sh` need the plugin
-installed. How the plugin works, and how to review
+provider shipped as `libfoo.so.1` only with its own libstdc++, the banana provider's types through C++, a header no
+compiler accepts, a library named like the JDK's, a full or missing temporary folder, and a provider that reads
+its configuration from the working directory. `samples.sh` and `runtime.sh` need the plugin installed; every test
+and what it covers is in `.claude/skills/native-to-ffm-generator/references/testing.md`. How the plugin works, and how to review
 a change, is in `DESIGN.md`; for an AI agent working on the code, `AGENTS.md` and the skill in
 `.claude/skills/native-to-ffm-generator/` are the starting point.
 

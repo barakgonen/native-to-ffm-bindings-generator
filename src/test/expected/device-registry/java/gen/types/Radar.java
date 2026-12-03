@@ -23,7 +23,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Radar()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Radar implements NativeRecord {
 
@@ -41,33 +45,34 @@ public final class Radar implements NativeRecord {
     private static final ValueLayout.OfInt health$ELEM = (ValueLayout.OfInt) RecordSupport.element(LAYOUT, "health", 0);
     private static final long site$OFFSET = RecordSupport.offset(LAYOUT, "site");
 
-    /**
-     * The empty Radar: every field zero, "" or {@code null}, as {@code new Radar()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Radar EMPTY = new Radar();
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Radar ZERO$ = new Radar();
 
-    private final int id;
-    private final double weight;
-    private final Health health;
-    private final int health$value;
-    private final String site;
+    private int id;
+    private double weight;
+    private Health health;
+    private int health$value;
+    private String site;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Radar with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Radar() {
         this(ZEROS$, 0);
     }
 
+    /** A new Radar with every field zero, as {@code new Radar()}: for an argument a call does not use. */
+    public static Radar empty() {
+        return new Radar();
+    }
+
     private Radar(Builder b$) {
-        this.id = b$.id;
-        this.weight = b$.weight;
-        this.health = b$.health;
+        setId(b$.id);
+        setWeight(b$.weight);
         this.health$value = b$.health$value;
-        this.site = RecordSupport.checkString(b$.site, SITE_MAX_LENGTH, "site");
+        this.health = Health.ofOrNull(b$.health$value);
+        setSite(b$.site);
     }
 
     /** {@code int id} */
@@ -75,14 +80,40 @@ public final class Radar implements NativeRecord {
         return id;
     }
 
+    /**
+     * Sets {@code int id}.
+     */
+    public void setId(int value) {
+        this.id = value;
+    }
+
     /** {@code double weight} */
     public double getWeight() {
         return weight;
     }
 
+    /**
+     * Sets {@code double weight}.
+     */
+    public void setWeight(double value) {
+        this.weight = value;
+    }
+
     /** {@code Health health} */
     public Health getHealth() {
         return health;
+    }
+
+    /** Sets {@code Health health} ({@code null}: 0, as C's zero bytes read). */
+    public void setHealth(Health value) {
+        this.health$value = value == null ? 0 : value.value();
+        this.health = value != null ? value : Health.ofOrNull(0);
+    }
+
+    /** Sets {@code Health health} by its C value, which may be one that {@link Health} has no constant for. */
+    public void setHealthValue(int value) {
+        this.health = Health.ofOrNull(value);
+        this.health$value = value;
     }
 
     /**
@@ -99,9 +130,16 @@ public final class Radar implements NativeRecord {
         return site;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code char site[NAME_LEN]} (at most 15 UTF-8 bytes).
+     */
+    public void setSite(String value) {
+        this.site = RecordSupport.checkString(value, SITE_MAX_LENGTH, "site");
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -109,7 +147,17 @@ public final class Radar implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Radar copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.id = this.id;
@@ -173,36 +221,6 @@ public final class Radar implements NativeRecord {
      */
     public static NativeArray<Radar> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Radar::read$);
-    }
-
-    /** {@code int id} of element {@code index}, read in place (the struct is not copied). */
-    public static int idAt(NativeArray<Radar> array, int index) {
-        return array.segment().get(id$ELEM, array.offsetOf(index) + id$OFFSET);
-    }
-
-    /** Sets {@code id} of element {@code index} in place. */
-    public static void setIdAt(NativeArray<Radar> array, int index, int value) {
-        array.segment().set(id$ELEM, array.offsetOf(index) + id$OFFSET, value);
-    }
-
-    /** {@code double weight} of element {@code index}, read in place (the struct is not copied). */
-    public static double weightAt(NativeArray<Radar> array, int index) {
-        return array.segment().get(weight$ELEM, array.offsetOf(index) + weight$OFFSET);
-    }
-
-    /** Sets {@code weight} of element {@code index} in place. */
-    public static void setWeightAt(NativeArray<Radar> array, int index, double value) {
-        array.segment().set(weight$ELEM, array.offsetOf(index) + weight$OFFSET, value);
-    }
-
-    /** {@code Health health} of element {@code index}, read in place (the struct is not copied). */
-    public static Health healthAt(NativeArray<Radar> array, int index) {
-        return Health.ofOrNull(array.segment().get(health$ELEM, array.offsetOf(index) + health$OFFSET));
-    }
-
-    /** Sets {@code health} of element {@code index} in place. */
-    public static void setHealthAt(NativeArray<Radar> array, int index, Health value) {
-        array.segment().set(health$ELEM, array.offsetOf(index) + health$OFFSET, java.util.Objects.requireNonNull(value, "value").value());
     }
 
     /**

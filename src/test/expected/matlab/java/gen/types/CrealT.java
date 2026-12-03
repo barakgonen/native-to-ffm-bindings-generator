@@ -21,7 +21,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new CrealT()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class CrealT implements NativeRecord {
 
@@ -33,27 +37,28 @@ public final class CrealT implements NativeRecord {
     private static final long im$OFFSET = RecordSupport.offset(LAYOUT, "im");
     private static final ValueLayout.OfDouble im$ELEM = (ValueLayout.OfDouble) RecordSupport.element(LAYOUT, "im", 0);
 
-    /**
-     * The empty CrealT: every field zero, "" or {@code null}, as {@code new CrealT()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final CrealT EMPTY = new CrealT();
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final CrealT ZERO$ = new CrealT();
 
-    private final double re;
-    private final double im;
+    private double re;
+    private double im;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new CrealT with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public CrealT() {
         this(ZEROS$, 0);
     }
 
+    /** A new CrealT with every field zero, as {@code new CrealT()}: for an argument a call does not use. */
+    public static CrealT empty() {
+        return new CrealT();
+    }
+
     private CrealT(Builder b$) {
-        this.re = b$.re;
-        this.im = b$.im;
+        setRe(b$.re);
+        setIm(b$.im);
     }
 
     /** {@code real_T re} */
@@ -61,14 +66,28 @@ public final class CrealT implements NativeRecord {
         return re;
     }
 
+    /**
+     * Sets {@code real_T re}.
+     */
+    public void setRe(double value) {
+        this.re = value;
+    }
+
     /** {@code real_T im} */
     public double getIm() {
         return im;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code real_T im}.
+     */
+    public void setIm(double value) {
+        this.im = value;
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -76,7 +95,17 @@ public final class CrealT implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public CrealT copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.re = this.re;
@@ -135,26 +164,6 @@ public final class CrealT implements NativeRecord {
      */
     public static NativeArray<CrealT> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, CrealT::read$);
-    }
-
-    /** {@code real_T re} of element {@code index}, read in place (the struct is not copied). */
-    public static double reAt(NativeArray<CrealT> array, int index) {
-        return array.segment().get(re$ELEM, array.offsetOf(index) + re$OFFSET);
-    }
-
-    /** Sets {@code re} of element {@code index} in place. */
-    public static void setReAt(NativeArray<CrealT> array, int index, double value) {
-        array.segment().set(re$ELEM, array.offsetOf(index) + re$OFFSET, value);
-    }
-
-    /** {@code real_T im} of element {@code index}, read in place (the struct is not copied). */
-    public static double imAt(NativeArray<CrealT> array, int index) {
-        return array.segment().get(im$ELEM, array.offsetOf(index) + im$OFFSET);
-    }
-
-    /** Sets {@code im} of element {@code index} in place. */
-    public static void setImAt(NativeArray<CrealT> array, int index, double value) {
-        array.segment().set(im$ELEM, array.offsetOf(index) + im$OFFSET, value);
     }
 
     /**

@@ -72,6 +72,13 @@ public final class NativeLibraryLoader {
     public static final String VARIABLE = "GUARD_LIBRARY_DIR";
 
     /**
+     * The environment variable (or system property) that names a folder to copy the additional files into before
+     * the libraries are loaded (where a provider library that opens them by a relative path looks: "." for the
+     * working directory).
+     */
+    public static final String FILES_VARIABLE = "";
+
+    /**
      * What the API classes were generated from (a hash of the C views): libraries.txt in the jar names it too
      * ("# api ..."), so a jar whose libraries come from another generation is caught. Per-platform builds of the
      * same headers have the same id, so their native folders can be merged into one jar.
@@ -219,6 +226,7 @@ public final class NativeLibraryLoader {
     private static void loadAndRecord(Path folder) {
         try {
             long start = System.nanoTime();
+            copyFilesIfAsked(folder);
             if (folder != null) {
                 loadFromFolder(folder, "NativeLibraries.load(" + folder + ")");
             } else {
@@ -373,6 +381,13 @@ public final class NativeLibraryLoader {
                             + " libraries by name). If the provider needs this jar's version, load the bindings first");
                     break;
                 }
+                if (path.startsWith(System.getProperty("java.home") + "/")) {
+                    throw new UnsatisfiedLinkError(file.getFileName() + " has the name of a library of the JDK, which"
+                            + " this JVM has loaded (" + path + "): the libraries that need " + file.getFileName()
+                            + " would get the JDK's, not this jar's (" + file + "). A provider library cannot share its"
+                            + " name with one of the JDK's: ask the provider for it under another name (its file name"
+                            + " and its SONAME)");
+                }
                 throw new UnsatisfiedLinkError(file.getFileName() + " is loaded in this process already, from "
                         + path + (deleted ? " (since deleted)" : "") + ", and that is another version of it: the"
                         + " libraries that need it would get that one, not this jar's (" + file + "). This happens"
@@ -386,6 +401,96 @@ public final class NativeLibraryLoader {
     /** The additional files' names. */
     public static List<String> files() {
         return FILES;
+    }
+
+    /**
+     * Before loading: copies the additional files into the folder {@link #FILES_VARIABLE} names, if it is set, so a
+     * provider library that reads them when it is loaded finds them. from: the folder loading takes them from (null:
+     * where automatic loading would).
+     */
+    private static void copyFilesIfAsked(Path from) {
+        if (FILES_VARIABLE.isEmpty() || FILES.isEmpty()) return;
+        String dir = System.getProperty(FILES_VARIABLE, System.getenv(FILES_VARIABLE));
+        if (dir == null || dir.isBlank()) return;
+        try {
+            List<Path> copied = copyFiles(Path.of(dir), true, FILES, from);
+            LOG.log(LEVEL, () -> "native-to-ffm: copied " + String.join(", ", FILES) + " to " + dir + " (" + FILES_VARIABLE
+                    + "): " + copied);
+        } catch (IOException | RuntimeException e) {
+            throw linkError("cannot copy the additional files to " + dir + " (" + FILES_VARIABLE + "=" + dir + "), as"
+                    + " asked before the libraries are loaded: " + e, e);
+        }
+    }
+
+    /**
+     * Copies additional files {@code names} into {@code dir} (made if it is not there), each to its name in it (a
+     * file of a folder given to the generator to folder/path-in-it), without loading the libraries: from the folder
+     * the libraries are loaded from, or that {@link #VARIABLE} names, or the jar, or where they were when the
+     * bindings were generated. Each file is written next to its target and then moved over it, so a reader sees the
+     * old file or the new one, never half of one. replace false: a file already there is left as it is.
+     *
+     * @return the files in dir, one per name (copied, or left as they were)
+     */
+    public static List<Path> copyFiles(Path dir, boolean replace, List<String> names) throws IOException {
+        return copyFiles(dir, replace, names, null);
+    }
+
+    private static List<Path> copyFiles(Path dir, boolean replace, List<String> names, Path from) throws IOException {
+        for (String name : names) {
+            if (!FILES.contains(name)) throw new IllegalArgumentException(name + " is not one of the additional files " + FILES);
+        }
+        Path target = dir.toAbsolutePath().normalize();
+        List<Path> result = new ArrayList<>();
+        for (String name : names) {
+            Path to = target.resolve(name).normalize();
+            if (!to.startsWith(target)) throw new IllegalArgumentException(name + " is not a path inside " + target);
+            result.add(to);
+            if (!replace && Files.exists(to)) continue;
+            Files.createDirectories(to.getParent());
+            Path part = to.resolveSibling("." + to.getFileName() + "." + ProcessHandle.current().pid() + ".part");
+            try (InputStream in = openFile(name, from)) {
+                Files.copy(in, part, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                if (replace) {
+                    Files.move(part, to, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                } else {
+                    try {
+                        Files.move(part, to, java.nio.file.StandardCopyOption.ATOMIC_MOVE);   // fails if one appeared
+                    } catch (java.nio.file.FileAlreadyExistsException e) {
+                        // another process copied it first: theirs stays
+                    }
+                }
+            } finally {
+                Files.deleteIfExists(part);
+            }
+        }
+        return result;
+    }
+
+    /** Additional file name's content, from where loading takes it (from: the folder; null: where loading would). */
+    private static InputStream openFile(String name, Path from) throws IOException {
+        Path folder = from;
+        synchronized (NativeLibraryLoader.class) {
+            if (folder == null && loaded) folder = filesDir;
+        }
+        if (folder == null && !loaded && !VARIABLE.isEmpty()) {
+            String dir = System.getProperty(VARIABLE, System.getenv(VARIABLE));
+            if (dir != null && !dir.isBlank()) folder = Path.of(dir);
+        }
+        if (folder != null) {
+            Path file = folder.resolve(name);
+            if (!Files.isRegularFile(file)) throw new IllegalStateException("no " + file + " (an additional file)");
+            return Files.newInputStream(file);
+        }
+        InputStream in = NativeLibraryLoader.class.getResourceAsStream(RESOURCES + "files/" + name);
+        if (in != null) return in;
+        int i = FILES.indexOf(name);
+        if (i < GENERATION_FILES.size() && Files.isRegularFile(Path.of(GENERATION_FILES.get(i)))) {
+            return Files.newInputStream(Path.of(GENERATION_FILES.get(i)));
+        }
+        throw new IllegalStateException(name + " is not in the jar (" + RESOURCES.substring(1) + "files/), and not where"
+                + " it was when the bindings were generated" + (i < GENERATION_FILES.size() ? " (" + GENERATION_FILES.get(i)
+                + ")" : ""));
     }
 
     /** Where additional file {@code name} is, after loading the libraries (see AdditionalFiles.path). */

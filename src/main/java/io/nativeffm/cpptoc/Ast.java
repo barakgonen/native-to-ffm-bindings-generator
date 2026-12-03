@@ -22,6 +22,12 @@ final class Ast {
     /** A preprocessor conditional the C view keeps (or, if it is only about __cplusplus, evaluates). */
     static final class Cond {
         final boolean cxx;
+        /**
+         * #ifndef X right before #define X, around one definition (MATLAB Coder's typedef_Pizza, struct_tag_Pizza): true
+         * where the header declares what is inside, and false once it is included, so not a condition to repeat
+         * around what the safe wrapper and the layout probe say about it (they come after the #include).
+         */
+        boolean guard;
         boolean taken;
         final List<String> previous = new ArrayList<>();
         String current;

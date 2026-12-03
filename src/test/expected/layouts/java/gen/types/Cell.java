@@ -20,7 +20,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Cell()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Cell implements NativeRecord {
 
@@ -30,25 +34,26 @@ public final class Cell implements NativeRecord {
     private static final long id$OFFSET = RecordSupport.offset(LAYOUT, "id");
     private static final ValueLayout.OfByte id$ELEM = (ValueLayout.OfByte) RecordSupport.element(LAYOUT, "id", 0);
 
-    /**
-     * The empty Cell: every field zero, "" or {@code null}, as {@code new Cell()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Cell EMPTY = new Cell();
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Cell ZERO$ = new Cell();
 
-    private final byte id;
+    private byte id;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Cell with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Cell() {
         this(ZEROS$, 0);
     }
 
+    /** A new Cell with every field zero, as {@code new Cell()}: for an argument a call does not use. */
+    public static Cell empty() {
+        return new Cell();
+    }
+
     private Cell(Builder b$) {
-        this.id = b$.id;
+        setId(b$.id);
     }
 
     /** {@code char id} */
@@ -56,9 +61,16 @@ public final class Cell implements NativeRecord {
         return id;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code char id}.
+     */
+    public void setId(byte value) {
+        this.id = value;
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -66,7 +78,17 @@ public final class Cell implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Cell copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.id = this.id;
@@ -123,16 +145,6 @@ public final class Cell implements NativeRecord {
      */
     public static NativeArray<Cell> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Cell::read$);
-    }
-
-    /** {@code char id} of element {@code index}, read in place (the struct is not copied). */
-    public static byte idAt(NativeArray<Cell> array, int index) {
-        return array.segment().get(id$ELEM, array.offsetOf(index) + id$OFFSET);
-    }
-
-    /** Sets {@code id} of element {@code index} in place. */
-    public static void setIdAt(NativeArray<Cell> array, int index, byte value) {
-        array.segment().set(id$ELEM, array.offsetOf(index) + id$OFFSET, value);
     }
 
     /**

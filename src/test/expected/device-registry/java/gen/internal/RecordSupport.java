@@ -10,10 +10,10 @@ import java.lang.foreign.*;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 /**
@@ -29,22 +29,78 @@ public final class RecordSupport {
         throw new IllegalStateException("writing a struct allocates nothing: its pointer fields are addresses");
     };
 
-    /** Copies {@code list} into an unmodifiable list, checking its size; {@code null} becomes an empty list. */
-    public static <T> List<T> list(List<T> list, int maxSize, String name, boolean nullElements, UnaryOperator<T> mapElement) {
-        if (list == null) {
-            return List.of();
+    /**
+     * What a list field of a struct holds, like the C array it is: exactly {@code size} elements. {@code check}
+     * checks (and copies) an element that is set (a string's length, a nested list); {@code zero} makes what an
+     * all-zero C element reads as (0, "", a new empty struct, {@code null}): what a missing element and, for
+     * {@code nullElements}, a {@code null} one become. One per list field, shared by all its values.
+     */
+    public record ListSpec<T>(int size, String name, boolean nullElements, UnaryOperator<T> check, Supplier<T> zero) {
+
+        /**
+         * A new list of C's size from {@code given} (null: all zero): elements past its end are zero, null ones
+         * zero or an error, every one checked. The list is the field's: set(i, v) works, add and remove do not.
+         *
+         * @throws IllegalArgumentException if given is longer than the C array
+         */
+        public List<T> copyOf(List<T> given) {
+            int n = given == null ? 0 : given.size();
+            if (n > size) throw new IllegalArgumentException(name + " has " + n + " elements, the maximum is " + size);
+            Object[] a = new Object[size];
+            int i = 0;
+            if (given != null) for (T e : given) a[i++] = element(e);
+            for (; i < size; i++) a[i] = zero.get();
+            return new FixedList<>(a, this);
         }
-        if (list.size() > maxSize) {
-            throw new IllegalArgumentException(name + " has " + list.size() + " elements, the maximum is " + maxSize);
+
+        /** A list over elements read from C (exactly size, already valid), without copying them. */
+        public List<T> adopt(Object[] elements) {
+            return new FixedList<>(elements, this);
         }
-        List<T> copy = new ArrayList<>(list.size());
-        for (T e : list) {
-            if (e == null && !nullElements) {
-                throw new NullPointerException(name + " must not contain null");
+
+        /** A list of size zero elements. */
+        public List<T> zeros() {
+            return copyOf(null);
+        }
+
+        T element(T e) {
+            if (e == null) {
+                if (!nullElements) throw new NullPointerException(name + " must not contain null");
+                return zero.get();
             }
-            copy.add(e == null || mapElement == null ? e : mapElement.apply(e));
+            return check == null ? e : check.apply(e);
         }
-        return Collections.unmodifiableList(copy);
+    }
+
+    /** A list of a fixed size, as a C array: elements can be set, not added or removed. */
+    static final class FixedList<T> extends java.util.AbstractList<T> implements java.util.RandomAccess {
+        private final Object[] elements;
+        private final ListSpec<T> spec;
+
+        FixedList(Object[] elements, ListSpec<T> spec) {
+            this.elements = elements;
+            this.spec = spec;
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public T get(int index) {
+            return (T) elements[index];
+        }
+
+        /** Sets element index (checked as the field's setter checks it; null: zero, if the elements may be). */
+        @Override
+        @SuppressWarnings("unchecked")
+        public T set(int index, T value) {
+            T old = (T) elements[index];
+            elements[index] = spec.element(value);
+            return old;
+        }
+
+        @Override
+        public int size() {
+            return elements.length;
+        }
     }
 
     /** Checks the UTF-8 length of a string; {@code null} becomes "". */
@@ -87,12 +143,6 @@ public final class RecordSupport {
         if (value != null) {
             value.writeTo(struct, offset, allocator);
         }
-    }
-
-    /** An unmodifiable list over {@code elements}, without copying them. */
-    @SuppressWarnings("unchecked")
-    public static <T> List<T> listOf(Object[] elements) {
-        return (List<T>) Collections.unmodifiableList(Arrays.asList(elements));
     }
 
     /** Byte offset of a field (static initializers stay small for structs with hundreds of fields). */

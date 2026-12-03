@@ -21,7 +21,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Trailer()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Trailer implements NativeRecord {
 
@@ -33,27 +37,28 @@ public final class Trailer implements NativeRecord {
     private static final long crc$OFFSET = RecordSupport.offset(LAYOUT, "crc");
     private static final ValueLayout.OfInt crc$ELEM = (ValueLayout.OfInt) RecordSupport.element(LAYOUT, "crc", 0);
 
-    /**
-     * The empty Trailer: every field zero, "" or {@code null}, as {@code new Trailer()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Trailer EMPTY = new Trailer();
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Trailer ZERO$ = new Trailer();
 
-    private final byte tag;
-    private final int crc;
+    private byte tag;
+    private int crc;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Trailer with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Trailer() {
         this(ZEROS$, 0);
     }
 
+    /** A new Trailer with every field zero, as {@code new Trailer()}: for an argument a call does not use. */
+    public static Trailer empty() {
+        return new Trailer();
+    }
+
     private Trailer(Builder b$) {
-        this.tag = b$.tag;
-        this.crc = b$.crc;
+        setTag(b$.tag);
+        setCrc(b$.crc);
     }
 
     /** {@code char tag} */
@@ -61,14 +66,28 @@ public final class Trailer implements NativeRecord {
         return tag;
     }
 
+    /**
+     * Sets {@code char tag}.
+     */
+    public void setTag(byte value) {
+        this.tag = value;
+    }
+
     /** {@code int32_t crc} */
     public int getCrc() {
         return crc;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code int32_t crc}.
+     */
+    public void setCrc(int value) {
+        this.crc = value;
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -76,7 +95,17 @@ public final class Trailer implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Trailer copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.tag = this.tag;
@@ -135,26 +164,6 @@ public final class Trailer implements NativeRecord {
      */
     public static NativeArray<Trailer> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Trailer::read$);
-    }
-
-    /** {@code char tag} of element {@code index}, read in place (the struct is not copied). */
-    public static byte tagAt(NativeArray<Trailer> array, int index) {
-        return array.segment().get(tag$ELEM, array.offsetOf(index) + tag$OFFSET);
-    }
-
-    /** Sets {@code tag} of element {@code index} in place. */
-    public static void setTagAt(NativeArray<Trailer> array, int index, byte value) {
-        array.segment().set(tag$ELEM, array.offsetOf(index) + tag$OFFSET, value);
-    }
-
-    /** {@code int32_t crc} of element {@code index}, read in place (the struct is not copied). */
-    public static int crcAt(NativeArray<Trailer> array, int index) {
-        return array.segment().get(crc$ELEM, array.offsetOf(index) + crc$OFFSET);
-    }
-
-    /** Sets {@code crc} of element {@code index} in place. */
-    public static void setCrcAt(NativeArray<Trailer> array, int index, int value) {
-        array.segment().set(crc$ELEM, array.offsetOf(index) + crc$OFFSET, value);
     }
 
     /**

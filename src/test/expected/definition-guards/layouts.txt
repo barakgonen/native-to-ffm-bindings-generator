@@ -1,0 +1,2 @@
+tag_Sample size=16 align=8 id=0 value=8
+Window size=16 align=8 from=0 to=8

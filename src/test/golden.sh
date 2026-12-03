@@ -19,7 +19,7 @@ CXX=${CXX:-c++}
 rm -rf "$OUT" && mkdir -p "$OUT"
 
 # The console output, without what depends on the machine: JVM notes and absolute paths.
-log() { grep -v "^Picked up " | sed "s#$OUT#<out>#g; s#$PLUGIN#<project>#g; s#/tmp/recordgen[0-9]*#<tmp>#g"; }
+log() { grep -v "^Picked up " | sed "s#$OUT#<out>#g; s#$PLUGIN#<project>#g; s#/tmp/recordgen[0-9]*#<tmp>#g; s#/\.recordgen[0-9]*/#/<tmp>/#g"; }
 
 # MODULE=<name>, FILES=<names>, LIBRARIES=<files>, AUTO_LOAD=false before a case: RecordGen's --module, --files,
 # --libraries, --auto-load; PROBE_FLAGS=<options>: more options for the layout probe's compiler only. Then: case name, safe wrapper base name, --array-params, CppToC's header options...
@@ -65,19 +65,38 @@ case_ device-registry  device_registry "$AP" --include-dir "$CASES/device-regist
 case_ multi-header-all device_registry ""    --include-dir "$SAMPLES/multi-header/include" --exclude='internal/**'
 case_ multi-header-two inventory   ""    --include-dir "$SAMPLES/multi-header/include" --headers inventory.hpp,pricing/pricing.hpp=PricingApi
 case_ matlab           sensor      ""    --include-dir "$SAMPLES/matlab/include" --headers=sensor_types.h,sensor.h=SensorApi,sensor_initialize.h=SensorApi,sensor_terminate.h=SensorApi
-case_ cpp-features     nasty       "values,items" --include-dir "$CASES/cpp-features/include" --headers nasty.hpp
+case_ cpp-features     nasty       "values,*.items" --include-dir "$CASES/cpp-features/include" --headers nasty.hpp
 case_ include-guards   guard       ""    --include-dir "$CASES/include-guards/include"
+case_ definition-guards typed      ""    --include-dir "$CASES/definition-guards/include"
 case_ many-fields      big         ""    --include-dir "$CASES/many-fields/include"
 case_ c-enums          e           ""    --include-dir "$CASES/c-enums/include"
 case_ layouts          wire        ""    --include-dir "$CASES/layouts/include"
+case_ network          net         ""    --include-dir "$CASES/network/include"
+case_ values           values      ""    --include-dir "$CASES/values/include"
 PROBE_FLAGS=-DCONFIG_V2 \
 case_ layout-mismatch  config      ""    --include-dir "$CASES/layout-mismatch/include"
 AUTO_LOAD=false \
 case_ array-params     a           "camera=REGISTRY_CAPACITY,registry_init.cameras" --include-dir "$CASES/array-params/include"
+case_ array-params-exact shop     "updateStore.oranges=CAP,*.stock=SHELF,fill.items=CAP,shop::total.values=3" \
+      --include-dir "$CASES/array-params-exact/include"
+# entries that would make a parameter an array it is not, or name nothing: each stops CppToC, with what to do
+for spec in "oranges=CAP" "n=3" "a=2" "mix.a=2" "count.n=3" "label=8" "engine=2" "itme=2" "typo.itme=2" "nofn.x=2" \
+            "values=3" "oranges=4x" "bad name=1"; do
+  printf '%s\n  ' "$spec"
+  "$JAVA" -cp "$GENERATORS" io.nativeffm.cpptoc.CppToC --out "$OUT/array-params-errors.tmp" --name shop --array-params="$spec" \
+      --include-dir "$CASES/array-params-exact/include" 2>&1 | log | grep -- "--array-params" || echo "(accepted)"
+done > "$OUT/array-params-exact/errors.txt"
+rm -rf "$OUT/array-params-errors.tmp"
 case_ exceptions       store       ""    --include-dir "$CASES/exceptions/include" --headers store.hpp \
       --exceptions='vendor::Timeout=message(),vendor::Error=message(),vendor::Fault=code' --exception-headers=errors.hpp
 case_ missing-header   x           ""    --include-dir "$CASES/device-registry/include" --headers nope.h
 case_ unknown-option   x           ""    --include-dir "$CASES/device-registry/include" --frobnicate
+
+# what the goal says when the safe wrapper does not compile, for every kind of compiler output
+mkdir -p "$OUT/messages" "$OUT/messages.classes"
+"$JAVAC" -proc:none -cp "$GENERATORS" -d "$OUT/messages.classes" "$HERE/messages/io/nativeffm/cpptoc/CompileFailures.java" 2>&1 | grep -v '^Picked up'
+env -u TMPDIR "$JAVA" -cp "$GENERATORS:$OUT/messages.classes" io.nativeffm.cpptoc.CompileFailures 2>&1 | log > "$OUT/messages/compile-failures.txt"
+rm -rf "$OUT/messages.classes"
 
 if [ "${1:-}" = "--update" ]; then
   rm -rf "$HERE/expected" && cp -r "$OUT" "$HERE/expected"

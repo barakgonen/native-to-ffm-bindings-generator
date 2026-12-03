@@ -22,7 +22,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Packed1()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Packed1 implements NativeRecord {
 
@@ -36,29 +40,30 @@ public final class Packed1 implements NativeRecord {
     private static final long c$OFFSET = RecordSupport.offset(LAYOUT, "c");
     private static final ValueLayout.OfInt c$ELEM = (ValueLayout.OfInt) RecordSupport.element(LAYOUT, "c", 0);
 
-    /**
-     * The empty Packed1: every field zero, "" or {@code null}, as {@code new Packed1()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Packed1 EMPTY = new Packed1();
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Packed1 ZERO$ = new Packed1();
 
-    private final byte a;
-    private final short b;
-    private final int c;
+    private byte a;
+    private short b;
+    private int c;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Packed1 with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Packed1() {
         this(ZEROS$, 0);
     }
 
+    /** A new Packed1 with every field zero, as {@code new Packed1()}: for an argument a call does not use. */
+    public static Packed1 empty() {
+        return new Packed1();
+    }
+
     private Packed1(Builder b$) {
-        this.a = b$.a;
-        this.b = b$.b;
-        this.c = b$.c;
+        setA(b$.a);
+        setB(b$.b);
+        setC(b$.c);
     }
 
     /** {@code char a} */
@@ -66,9 +71,23 @@ public final class Packed1 implements NativeRecord {
         return a;
     }
 
+    /**
+     * Sets {@code char a}.
+     */
+    public void setA(byte value) {
+        this.a = value;
+    }
+
     /** {@code int16_t b} */
     public short getB() {
         return b;
+    }
+
+    /**
+     * Sets {@code int16_t b}.
+     */
+    public void setB(short value) {
+        this.b = value;
     }
 
     /** {@code int32_t c} */
@@ -76,9 +95,16 @@ public final class Packed1 implements NativeRecord {
         return c;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code int32_t c}.
+     */
+    public void setC(int value) {
+        this.c = value;
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -86,7 +112,17 @@ public final class Packed1 implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Packed1 copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.a = this.a;
@@ -147,36 +183,6 @@ public final class Packed1 implements NativeRecord {
      */
     public static NativeArray<Packed1> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Packed1::read$);
-    }
-
-    /** {@code char a} of element {@code index}, read in place (the struct is not copied). */
-    public static byte aAt(NativeArray<Packed1> array, int index) {
-        return array.segment().get(a$ELEM, array.offsetOf(index) + a$OFFSET);
-    }
-
-    /** Sets {@code a} of element {@code index} in place. */
-    public static void setAAt(NativeArray<Packed1> array, int index, byte value) {
-        array.segment().set(a$ELEM, array.offsetOf(index) + a$OFFSET, value);
-    }
-
-    /** {@code int16_t b} of element {@code index}, read in place (the struct is not copied). */
-    public static short bAt(NativeArray<Packed1> array, int index) {
-        return array.segment().get(b$ELEM, array.offsetOf(index) + b$OFFSET);
-    }
-
-    /** Sets {@code b} of element {@code index} in place. */
-    public static void setBAt(NativeArray<Packed1> array, int index, short value) {
-        array.segment().set(b$ELEM, array.offsetOf(index) + b$OFFSET, value);
-    }
-
-    /** {@code int32_t c} of element {@code index}, read in place (the struct is not copied). */
-    public static int cAt(NativeArray<Packed1> array, int index) {
-        return array.segment().get(c$ELEM, array.offsetOf(index) + c$OFFSET);
-    }
-
-    /** Sets {@code c} of element {@code index} in place. */
-    public static void setCAt(NativeArray<Packed1> array, int index, int value) {
-        array.segment().set(c$ELEM, array.offsetOf(index) + c$OFFSET, value);
     }
 
     /**

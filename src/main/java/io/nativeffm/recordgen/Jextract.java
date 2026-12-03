@@ -177,7 +177,8 @@ final class Jextract {
     private static Path compile(Path src) throws IOException {
         JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
         if (javac == null) throw new GenException("no Java compiler available: run RecordGen with a JDK");
-        Path dir = Files.createTempDirectory("recordgen");
+        // next to jextract's output, not in /tmp: the build's own disk (deleted after the layouts are read)
+        Path dir = Files.createTempDirectory(src.toAbsolutePath().getParent(), ".recordgen");
         Path copy = dir.resolve("src"), classesOut = dir.resolve("classes");
         List<String> args = new ArrayList<>(List.of("-d", classesOut.toString(), "-proc:none", "-nowarn", "-Xlint:none",
                 "-parameters"));
@@ -192,6 +193,7 @@ final class Jextract {
             }
         }
         if (javac.run(null, null, System.err, args.toArray(String[]::new)) != 0) {
+            deleteTree(dir);
             throw new GenException("compiling the jextract output failed (see errors above)");
         }
         return classesOut;

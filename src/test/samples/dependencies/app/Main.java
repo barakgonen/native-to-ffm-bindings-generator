@@ -58,7 +58,7 @@ public class Main {
                     System.out.println("attempt " + attempt + ": " + e.getClass().getSimpleName() + ": " + e.getMessage());
                 }
             }
-            System.out.println("still usable: " + reading.getSamples().size() + " samples");
+            System.out.println("still usable: " + reading.getCount() + " samples");
             return;
         }
         // the first calls, from 8 threads at once: the libraries load once, and every call gets its answer

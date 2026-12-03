@@ -1,0 +1,3 @@
+CppToC: 1 header bridged to Java, 0 more converted to C (used by them), 0 included but not needed -> <out>/values/c/include
+  bridged   values.hpp  -> ValuesApi: 3 structs, 2 enums, 3 functions
+  safe wrapper: 3 functions, 3 layout probes, includes [values.hpp]; 3 with C linkage also declared in the C views (5 file(s) changed)

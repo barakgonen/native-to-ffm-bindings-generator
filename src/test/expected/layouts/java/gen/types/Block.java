@@ -20,7 +20,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Block()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Block implements NativeRecord {
 
@@ -34,35 +38,45 @@ public final class Block implements NativeRecord {
     private static final long values$STRIDE0 = RecordSupport.stride(LAYOUT, "values", 0);
     private static final ValueLayout.OfFloat values$ELEM = (ValueLayout.OfFloat) RecordSupport.element(LAYOUT, "values", 1);
 
-    /**
-     * The empty Block: every field zero, "" or {@code null}, as {@code new Block()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Block EMPTY = new Block();
+    private static final RecordSupport.ListSpec<Float> values$SPEC0 = new RecordSupport.ListSpec<>(VALUES_MAX_SIZE, "values", false, null, () -> 0f);
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Block ZERO$ = new Block();
 
-    private final List<Float> values;
+    private List<Float> values;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Block with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Block() {
         this(ZEROS$, 0);
     }
 
-    private Block(Builder b$) {
-        this.values = RecordSupport.list(b$.values, VALUES_MAX_SIZE, "values", false, null);
+    /** A new Block with every field zero, as {@code new Block()}: for an argument a call does not use. */
+    public static Block empty() {
+        return new Block();
     }
 
-    /** {@code float values[3]} (at most 3 elements) */
+    private Block(Builder b$) {
+        setValues(b$.values);
+    }
+
+    /** {@code float values[3]} (3 elements) */
     public List<Float> getValues() {
         return values;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code float values[3]} (at most 3 elements: the rest are zero).
+     * The list is copied: change elements later with {@code getValues().set(i, v)}.
+     */
+    public void setValues(List<Float> value) {
+        this.values = values$SPEC0.copyOf(value);
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -70,7 +84,17 @@ public final class Block implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Block copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.values = this.values;
@@ -83,7 +107,7 @@ public final class Block implements NativeRecord {
             for (int i$0 = 0; i$0 < 3; i$0++) {
                 a$0[i$0] = struct.get(values$ELEM, base$ + values$OFFSET + i$0 * values$STRIDE0);
             }
-            this.values = RecordSupport.listOf(a$0);
+            this.values = values$SPEC0.adopt(a$0);
         }
     }
 
@@ -180,7 +204,7 @@ public final class Block implements NativeRecord {
         private Builder() {
         }
 
-        /** {@code float values[3]} (at most 3 elements) */
+        /** {@code float values[3]} (at most 3 elements: the rest are zero) */
         public Builder values(List<Float> values) {
             this.values = values;
             return this;

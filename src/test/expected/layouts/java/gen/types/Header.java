@@ -21,7 +21,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Header()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Header implements NativeRecord {
 
@@ -33,27 +37,28 @@ public final class Header implements NativeRecord {
     private static final long length$OFFSET = RecordSupport.offset(LAYOUT, "length");
     private static final ValueLayout.OfInt length$ELEM = (ValueLayout.OfInt) RecordSupport.element(LAYOUT, "length", 0);
 
-    /**
-     * The empty Header: every field zero, "" or {@code null}, as {@code new Header()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Header EMPTY = new Header();
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Header ZERO$ = new Header();
 
-    private final byte tag;
-    private final int length;
+    private byte tag;
+    private int length;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Header with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Header() {
         this(ZEROS$, 0);
     }
 
+    /** A new Header with every field zero, as {@code new Header()}: for an argument a call does not use. */
+    public static Header empty() {
+        return new Header();
+    }
+
     private Header(Builder b$) {
-        this.tag = b$.tag;
-        this.length = b$.length;
+        setTag(b$.tag);
+        setLength(b$.length);
     }
 
     /** {@code char tag} */
@@ -61,14 +66,28 @@ public final class Header implements NativeRecord {
         return tag;
     }
 
+    /**
+     * Sets {@code char tag}.
+     */
+    public void setTag(byte value) {
+        this.tag = value;
+    }
+
     /** {@code int32_t length} */
     public int getLength() {
         return length;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code int32_t length}.
+     */
+    public void setLength(int value) {
+        this.length = value;
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -76,7 +95,17 @@ public final class Header implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Header copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.tag = this.tag;
@@ -135,26 +164,6 @@ public final class Header implements NativeRecord {
      */
     public static NativeArray<Header> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Header::read$);
-    }
-
-    /** {@code char tag} of element {@code index}, read in place (the struct is not copied). */
-    public static byte tagAt(NativeArray<Header> array, int index) {
-        return array.segment().get(tag$ELEM, array.offsetOf(index) + tag$OFFSET);
-    }
-
-    /** Sets {@code tag} of element {@code index} in place. */
-    public static void setTagAt(NativeArray<Header> array, int index, byte value) {
-        array.segment().set(tag$ELEM, array.offsetOf(index) + tag$OFFSET, value);
-    }
-
-    /** {@code int32_t length} of element {@code index}, read in place (the struct is not copied). */
-    public static int lengthAt(NativeArray<Header> array, int index) {
-        return array.segment().get(length$ELEM, array.offsetOf(index) + length$OFFSET);
-    }
-
-    /** Sets {@code length} of element {@code index} in place. */
-    public static void setLengthAt(NativeArray<Header> array, int index, int value) {
-        array.segment().set(length$ELEM, array.offsetOf(index) + length$OFFSET, value);
     }
 
     /**

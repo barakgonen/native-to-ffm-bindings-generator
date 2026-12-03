@@ -58,6 +58,14 @@ sample() {
   exists "$res/linux-$(uname -m | sed 's/amd64/x86_64/; s/arm64/aarch64/')/lib$lib.so"
   exists "$res/linux-$(uname -m | sed 's/amd64/x86_64/; s/arm64/aarch64/')/lib${lib}_safe.so"
   exists "$w/target/generated-sources/ffm-api/module-info.java"
+  # the goal's own log, with the build machine's details
+  local blog=$w/target/native-to-ffm-build.log
+  exists "$blog"
+  expect "$blog" "[INFO] build machine: Linux "
+  expect "$blog" "[INFO] free space: "
+  expect "$blog" "free, for the build's output"
+  expect "$blog" "[INFO] tools: C++ compiler "
+  expect "$blog" "[INFO] native-to-ffm: done"
   "$JAVAC" -proc:none -d "$w/target/classes" $(find "$w/target/generated-sources" -name '*.java') > "$w/javac.log" 2>&1 \
       || { echo "samples: $name: the generated Java does not compile:"; grep -v "^Picked up" "$w/javac.log" | head -5; fail=1; }
 }
@@ -151,6 +159,9 @@ cat > "$e/pom.xml" <<POM
 POM
 mvn_in "$e" generate-sources && { echo "samples: errors: no providerDir, and the goal did not fail"; fail=1; }
 expect "$e/mvn.log" "set providerDir: the provider's root folder"
+expect "$e/mvn.log" "[the goal's log, with the build machine's details: target/native-to-ffm-build.log]"
+expect "$e/target/native-to-ffm-build.log" "[ERROR] native-to-ffm: FAILED: set providerDir: the provider's root folder"
+expect "$e/target/native-to-ffm-build.log" "[INFO] build machine: Linux "
 cp "$OUT/multi-header/lib/libdevreg.so" "$OUT/multi-header/lib/libother.so"
 mvn_in "$e" generate-sources -Dnative-to-ffm.providerDir="$OUT/multi-header" \
     && { echo "samples: errors: two libraries, and the goal did not fail"; fail=1; }

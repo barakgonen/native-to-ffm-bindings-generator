@@ -1,0 +1,13 @@
+WideText size=12 align=4 letter=0 unit=4 point=8
+NetSample size=11 align=1 kind=0 value=1 port=9
+NetPacket size=35 align=1 id=0 samples=2
+NetLoose size=16 align=8 kind=0 value=8
+NetCounter size=5 align=1 flag=0 count=1
+NetHeader size=5 align=1 tag=0 length=1
+NetTrailer size=5 align=1 tag=0 crc=1
+NetAligned size=1 align=8 tag=0
+NetField size=5 align=1 tag=0 value=1
+NetBoth size=4 align=4 tag=0 value=1
+NetFrame size=2056 align=8 header=0 packet=5 trailer=40 channel=48
+UDPChannel_Single size=2008 align=8 Data=0 Length=2000
+UDPChannel size=32128 align=8 Main=0 MH=2008

@@ -146,7 +146,7 @@ public class Wire {
             Track own = Track.builder().id(3).anchor(Anchor.builder().x(1).y(2).build().toPointer(anchors)).build();
             WireApi.storeTrack(own);
             System.out.println("caller memory: " + WireApi.storedAnchorSum() + " " + (Track.builder().build().getAnchor() == null));
-            WireApi.storeTrack(Track.EMPTY);                         // before the arena frees the Anchor
+            WireApi.storeTrack(Track.empty());                      // before the arena frees the Anchor
         }
 
         // 64 KB arguments, more than the scratch memory: on platform and virtual threads, and memory stays flat

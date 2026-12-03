@@ -1,0 +1,30 @@
+no space in /tmp (a user's build):
+  the C++ compiler ran out of disk space: it could not write /tmp/ccAoftZP.s (No space left on device). This is the machine, not the code: free space in /tmp, or give the compiler a temporary folder that has space (TMPDIR=/path/with/space mvn ...), then build again
+
+no space for the library:
+  the C++ compiler ran out of disk space (/usr/bin/ld: final link failed: No space left on device). This is the machine, not the code: free space in the build's folder and in /tmp (the compiler's temporary files; TMPDIR=/path/with/space mvn ... moves them), then build again
+
+no permission:
+  the C++ compiler cannot write /p/target/safe-wrapper/lib/libfruitstore_safe.so (Permission denied). This is the machine, not the code: make /p/target/safe-wrapper/lib writable, then build again
+
+no memory:
+  the C++ compiler ran out of memory (c++: fatal error: Killed signal terminated program cc1plus). This is the machine, not the code: close other programs, or build on a machine with more memory, then build again
+
+a crashed compiler:
+  the C++ compiler crashed (/p/target/safe-wrapper/src/fruitstore_safe.cpp:12:1: internal compiler error: Segmentation fault). This is the compiler, not the code it was given: build again, and if it crashes again, use another version of it (-Dnative-to-ffm.compiler=...)
+
+a missing header:
+  a header is missing: fruit_store.hpp:3: ledger.hpp: No such file or directory. Give the folder that has it in providerIncludeDirs (with the provider's include folder), then build again
+
+the provider's header:
+  the provider's header does not compile: fruit_store_types.hpp:99: redeclaration of 'int SysTrack::a11' (and 1 more error, above). The error is in the provider's header, not in generated code: fix the header (or give what it needs: the include folders of the headers it includes, providerIncludeDirs; its defines, providerDefines; compiler options, safeWrapperCompilerOptions), then build again
+
+the provider's library:
+  the safe wrapper does not link: undefined reference to updateStore(int, Orange&). The provider's header declares it, and its library does not export it: a header and a library of different versions (use the headers that came with the library), or a library it needs that is missing or older (see the build's warnings about the provider's libraries). The linker's messages are above
+
+the generated code:
+  the generated safe wrapper fruitstore_safe.cpp does not compile: fruitstore_safe.cpp:42: 'safe_x' was not declared in this scope. This is a bug of the generator: please report it, with this build log and the provider's headers
+
+something else:
+  the C++ compiler failed (exit code 1): its messages are above
+

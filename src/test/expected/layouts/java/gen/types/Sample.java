@@ -21,7 +21,11 @@ import static java.lang.foreign.MemoryLayout.PathElement.sequenceElement;
  * }
  * }
  * <p>
- * Immutable. Create instances with {@link #builder()}, and modified copies with {@link #toBuilder()}.
+ * A Java object with a getter and a setter per field: {@code new Sample()} (every field zero, as an all-zero
+ * C struct), then the setters; or {@link #builder()}. A list field always has its C array's size: change
+ * an element in place ({@code getX().set(i, v)}), or set a new list. Changing this object changes nothing
+ * in native memory: {@link #toNative}, a call that takes it, and {@link NativeArray#set} or
+ * {@link NativeArray#update} write it there. Not thread-safe, as any Java bean.
  */
 public final class Sample implements NativeRecord {
 
@@ -33,27 +37,28 @@ public final class Sample implements NativeRecord {
     private static final long value$OFFSET = RecordSupport.offset(LAYOUT, "value");
     private static final ValueLayout.OfInt value$ELEM = (ValueLayout.OfInt) RecordSupport.element(LAYOUT, "value", 0);
 
-    /**
-     * The empty Sample: every field zero, "" or {@code null}, as {@code new Sample()} and an all-zero C struct.
-     * Pass it for a struct argument a call does not use.
-     */
-    public static final Sample EMPTY = new Sample();
+    /** Every field zero: what an all-zero C struct reads as (never handed out: isEmpty compares with it). */
+    private static final Sample ZERO$ = new Sample();
 
-    private final byte channel;
-    private final int value;
+    private byte channel;
+    private int value;
 
     /**
-     * The default value: what an all-zero C struct reads as (0, "", lists of zeros, nested structs of zeros,
-     * {@code null} pointers), the same as an empty slot of a {@link NativeArray}. Instances are immutable,
-     * so one default instance can be kept and reused.
+     * A new Sample with every field zero: what an all-zero C struct reads as (0, "", lists of zeros, nested
+     * structs of zeros, {@code null} pointers), the same as an empty slot of a {@link NativeArray}.
      */
     public Sample() {
         this(ZEROS$, 0);
     }
 
+    /** A new Sample with every field zero, as {@code new Sample()}: for an argument a call does not use. */
+    public static Sample empty() {
+        return new Sample();
+    }
+
     private Sample(Builder b$) {
-        this.channel = b$.channel;
-        this.value = b$.value;
+        setChannel(b$.channel);
+        setValue(b$.value);
     }
 
     /** {@code char channel} */
@@ -61,14 +66,28 @@ public final class Sample implements NativeRecord {
         return channel;
     }
 
+    /**
+     * Sets {@code char channel}.
+     */
+    public void setChannel(byte value) {
+        this.channel = value;
+    }
+
     /** {@code int32_t value} */
     public int getValue() {
         return value;
     }
 
-    /** Whether every field is zero, "" or {@code null}: this equals {@link #EMPTY}. */
+    /**
+     * Sets {@code int32_t value}.
+     */
+    public void setValue(int value) {
+        this.value = value;
+    }
+
+    /** Whether every field is zero, "" or {@code null}: what an all-zero C struct (an empty slot) reads as. */
     public boolean isEmpty() {
-        return this == EMPTY || equals(EMPTY);
+        return equals(ZERO$);
     }
 
     /** A builder with every field zero, empty or {@code null}. */
@@ -76,7 +95,17 @@ public final class Sample implements NativeRecord {
         return new Builder();
     }
 
-    /** A builder holding this value's fields, for a copy with some fields changed. */
+    /**
+     * A copy of this value, with copies of its nested structs and lists (pointer fields point where this
+     * one's do). Changing one does not change the other.
+     */
+    public Sample copy() {
+        try (Arena arena$ = Arena.ofConfined()) {
+            return from(toNative(arena$));
+        }
+    }
+
+    /** A builder holding this value's fields (nested structs are shared: {@link #copy()} first for copies). */
     public Builder toBuilder() {
         Builder b$ = new Builder();
         b$.channel = this.channel;
@@ -135,26 +164,6 @@ public final class Sample implements NativeRecord {
      */
     public static NativeArray<Sample> allocateArray(Arena arena, int size) {
         return new NativeArray<>(arena, LAYOUT, size, Sample::read$);
-    }
-
-    /** {@code char channel} of element {@code index}, read in place (the struct is not copied). */
-    public static byte channelAt(NativeArray<Sample> array, int index) {
-        return array.segment().get(channel$ELEM, array.offsetOf(index) + channel$OFFSET);
-    }
-
-    /** Sets {@code channel} of element {@code index} in place. */
-    public static void setChannelAt(NativeArray<Sample> array, int index, byte value) {
-        array.segment().set(channel$ELEM, array.offsetOf(index) + channel$OFFSET, value);
-    }
-
-    /** {@code int32_t value} of element {@code index}, read in place (the struct is not copied). */
-    public static int valueAt(NativeArray<Sample> array, int index) {
-        return array.segment().get(value$ELEM, array.offsetOf(index) + value$OFFSET);
-    }
-
-    /** Sets {@code value} of element {@code index} in place. */
-    public static void setValueAt(NativeArray<Sample> array, int index, int value) {
-        array.segment().set(value$ELEM, array.offsetOf(index) + value$OFFSET, value);
     }
 
     /**
